@@ -136,6 +136,18 @@ def test_research_over_budget_is_asked_to_wrap_up(settings, monkeypatch):
     assert last[0]["type"] == "tool_result" and last[-1] == {"type": "text", "text": WRAP_UP}
 
 
+def test_research_can_use_another_model(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    settings.pipeline.research_model = "claude-sonnet-5-5"
+    settings.pipeline.research_effort = "high"
+    client = FakeClient(EDITOR, research_rounds(), writer_reply())
+    assert len(_run(settings, client)) == 1
+    assert {c["model"] for c in client.calls_for("Eres documentalista")} == {"claude-sonnet-5-5"}
+    assert {c["output_config"]["effort"] for c in client.calls_for("Eres documentalista")} == {"high"}
+    assert client.calls_for("Eres redactor")[0]["model"] == "claude-opus-5-5"
+    assert client.calls_for("Eres el editor jefe")[0]["model"] == "claude-opus-5-5"
+
+
 def test_cost_estimate():
     usage = SimpleNamespace(input_tokens=1_000_000, cache_creation_input_tokens=1_000_000,
                             cache_read_input_tokens=1_000_000, output_tokens=1_000_000,

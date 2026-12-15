@@ -12,6 +12,12 @@ on:
         description: "Preview only: research and write, show the articles in the log, publish nothing"
         type: boolean
         default: false
+      research_model:
+        description: "Model for research only, e.g. claude-sonnet-5-5 (blank = config default)"
+        required: false
+      research_effort:
+        description: "Effort for research only: low | medium | high | xhigh | max (blank = config default)"
+        required: false
   push:
     branches: [master]       # rebuild the site (without writing articles) on code changes
 
@@ -44,6 +50,8 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AINEWS_MAX_ARTICLES: ${{ inputs.max_articles }}
+          AINEWS_RESEARCH_MODEL: ${{ inputs.research_model }}
+          AINEWS_RESEARCH_EFFORT: ${{ inputs.research_effort }}
         run: python -m ainews run ${{ inputs.preview && '--preview' || '' }}
 
       - name: Commit articles

@@ -69,6 +69,8 @@ class ResearchSources:
 class PipelineSettings:
     model: str = "claude-opus-5-5"
     effort: str = "medium"
+    research_model: str = ""   # empty: same as model
+    research_effort: str = ""  # empty: same as effort
     max_articles_per_run: int = 4
     candidate_max_age_hours: int = 12
     max_candidates: int = 250
@@ -115,6 +117,10 @@ def load_settings(root: Path = ROOT) -> Settings:
     pipeline = PipelineSettings(**(site.get("pipeline") or {}))
     if os.environ.get("AINEWS_MODEL"):
         pipeline.model = os.environ["AINEWS_MODEL"]
+    if os.environ.get("AINEWS_RESEARCH_MODEL"):
+        pipeline.research_model = os.environ["AINEWS_RESEARCH_MODEL"]
+    if os.environ.get("AINEWS_RESEARCH_EFFORT"):
+        pipeline.research_effort = os.environ["AINEWS_RESEARCH_EFFORT"]
     if os.environ.get("AINEWS_MAX_ARTICLES"):
         pipeline.max_articles_per_run = int(os.environ["AINEWS_MAX_ARTICLES"])
 
