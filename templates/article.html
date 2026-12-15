@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_card.html" import card %}
+{% block title %}{{ article.title }} · {{ site.title }}{% endblock %}
+{% block description %}{{ article.dek }}{% endblock %}
+{% block head %}
+  <link rel="canonical" href="{{ abs_url(article.url_path) }}">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ article.title }}">
+  <meta property="og:description" content="{{ article.dek }}">
+  <meta property="og:url" content="{{ abs_url(article.url_path) }}">
+  <meta property="og:site_name" content="{{ site.title }}">
+  <meta property="og:locale" content="{{ site.locale }}">
+  <meta property="article:published_time" content="{{ article.date.isoformat() }}">
+  <meta property="article:section" content="{{ category_name(article.category) }}">
+{% endblock %}
+{% block content %}
+<article class="story">
+  <header class="story-head">
+    <a class="kicker" href="{{ url('/seccion/' ~ article.category ~ '/') }}">{{ category_name(article.category) }}</a>
+    <h1>{{ article.title }}</h1>
+    {% if article.dek %}<p class="story-dek">{{ article.dek }}</p>{% endif %}
+    <p class="meta">
+      <span class="byline">Redacción IA</span>
+      {% if article.location %} · {{ article.location }}{% endif %}
+      · <time datetime="{{ article.date.isoformat() }}">{{ article.date | date_es }}, {{ article.date | time_es }}</time>
+      · {{ article | reading_time }} min de lectura
+    </p>
+  </header>
+
+  <div class="story-body">
+    {{ article.body | markdown | safe }}
+  </div>
+
+  {% if article.tags %}
+  <ul class="tags">{% for t in article.tags %}<li>{{ t }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <aside class="sources">
+    <h2>Fuentes</h2>
+    <ul>
+      {% for s in article.sources %}
+      <li><strong>{{ s.name }}</strong>: <a href="{{ s.url }}" rel="nofollow noopener" target="_blank">{{ s.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </aside>
+
+  <aside class="ai-notice">
+    <p>Este artículo ha sido redactado de forma automática por inteligencia artificial{% if article.model %} ({{ article.model }}){% endif %} a partir de las fuentes citadas, sin revisión humana previa. Puede contener errores: consulta las fuentes originales para más detalle. <a href="{{ url('/acerca/') }}">Cómo funciona</a>.</p>
+  </aside>
+</article>
+
+{% if related %}
+<section class="related">
+  <h2 class="section-title">Más en {{ category_name(article.category) }}</h2>
+  <div class="grid">{% for a in related %}{{ card(a, show_dek=False) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

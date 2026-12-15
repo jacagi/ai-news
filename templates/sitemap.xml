@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{ abs_url('/') }}</loc><lastmod>{{ now.date().isoformat() }}</lastmod></url>
+  {% for cat in site.categories %}
+  <url><loc>{{ abs_url('/seccion/' ~ cat.slug ~ '/') }}</loc></url>
+  {% endfor %}
+  {% for a in articles %}
+  <url><loc>{{ abs_url(a.url_path) }}</loc><lastmod>{{ a.date.date().isoformat() }}</lastmod></url>
+  {% endfor %}
+</urlset>

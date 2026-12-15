@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_card.html" import card %}
+{% block title %}{{ heading }}{% if page > 1 %} (página {{ page }}){% endif %} · {{ site.title }}{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ heading }}</h1>
+{% if articles %}
+  <div class="list">
+    {% for a in articles %}{{ card(a, 'row') }}{% endfor %}
+  </div>
+{% else %}
+  <p class="empty">Aún no hay noticias en esta sección.</p>
+{% endif %}
+{% if prev_url or next_url %}
+<nav class="pager" aria-label="Paginación">
+  {% if prev_url %}<a href="{{ url(prev_url) }}">← Más recientes</a>{% else %}<span></span>{% endif %}
+  <span>Página {{ page }}</span>
+  {% if next_url %}<a href="{{ url(next_url) }}">Anteriores →</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Medio de prueba</title>
+  <item>
+    <title>El Gobierno aprueba la subida de las pensiones</title>
+    <link>https://example.es/economia/pensiones.html?utm_source=rss#top</link>
+    <description>&lt;p&gt;Las pensiones subirán un &lt;b&gt;3,5%&lt;/b&gt; en 2027.&lt;/p&gt;</description>
+    <pubDate>Tue, 15 Dec 2026 08:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Pieza sin fecha</title>
+    <link>https://example.es/sin-fecha.html</link>
+  </item>
+</channel>
+</rss>

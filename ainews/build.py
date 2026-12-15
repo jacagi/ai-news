@@ -1,0 +1,129 @@
+"""Renders the static site from the stored articles."""
+
+from __future__ import annotations
+
+import logging
+import shutil
+from datetime import datetime, timezone
+from email.utils import format_datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import markdown
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from .config import Settings
+from .store import Article, load_all
+from .textutil import truncate
+
+log = logging.getLogger(__name__)
+
+PAGE_SIZE = 30
+INDEX_SIZE = 40
+MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+          "septiembre", "octubre", "noviembre", "diciembre"]
+WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def render_markdown(text: str) -> str:
+    return markdown.markdown(text, extensions=["extra", "sane_lists", "smarty"], output_format="html")
+
+
+def excerpt(article: Article, limit: int = 420) -> str:
+    """First paragraph of the body as plain text, for the front-page lead."""
+    for para in article.body.split("\n\n"):
+        para = para.strip()
+        if para and not para.startswith("#"):
+            text = para.replace("**", "").replace("&lt;", "<")
+            return truncate(text, limit)
+    return ""
+
+
+def words(text: str) -> int:
+    return len(text.split())
+
+
+class SiteBuilder:
+    def __init__(self, settings: Settings):
+        self.s = settings
+        self.tz = ZoneInfo(settings.timezone)
+        self.env = Environment(
+            loader=FileSystemLoader(settings.root / "templates"),
+            autoescape=select_autoescape(["html", "xml"]),
+            trim_blocks=True,
+            lstrip_blocks=True,
+        )
+        self.env.filters["date_es"] = self.date_es
+        self.env.filters["time_es"] = lambda d: d.astimezone(self.tz).strftime("%H:%M")
+        self.env.filters["markdown"] = render_markdown
+        self.env.filters["excerpt"] = excerpt
+        self.env.filters["rfc822"] = lambda d: format_datetime(d.astimezone(timezone.utc))
+        self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
+        self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name)
+
+    # -- helpers exposed to templates -------------------------------------------------
+    def url(self, path: str) -> str:
+        return f"{self.s.base_path}{path}"
+
+    def abs_url(self, path: str) -> str:
+        return f"{self.s.base_url}{path}"
+
+    def category_name(self, slug: str) -> str:
+        cat = self.s.category(slug)
+        return cat.name if cat else slug
+
+    def date_es(self, d: datetime, weekday: bool = False) -> str:
+        local = d.astimezone(self.tz)
+        text = f"{local.day} de {MONTHS[local.month - 1]} de {local.year}"
+        return f"{WEEKDAYS[local.weekday()]}, {text}" if weekday else text
+
+    # -- output -------------------------------------------------------------------------
+    def write(self, rel: str, template: str, **ctx) -> None:
+        path = self.s.output_dir / rel.lstrip("/")
+        if rel.endswith("/"):
+            path = path / "index.html"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.env.get_template(template).render(**ctx), encoding="utf-8")
+
+    def paginate(self, base: str, template: str, articles: list[Article], **ctx) -> None:
+        pages = [articles[i : i + PAGE_SIZE] for i in range(0, len(articles), PAGE_SIZE)] or [[]]
+        for n, chunk in enumerate(pages, start=1):
+            path = base if n == 1 else f"{base}pagina/{n}/"
+            prev_url = None if n == 1 else (base if n == 2 else f"{base}pagina/{n - 1}/")
+            next_url = f"{base}pagina/{n + 1}/" if n < len(pages) else None
+            self.write(path, template, articles=chunk, page=n, prev_url=prev_url, next_url=next_url, **ctx)
+
+    def build(self) -> int:
+        out = self.s.output_dir
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        shutil.copytree(self.s.root / "static", out / "static")
+
+        articles = load_all(self.s.content_dir)
+        now = datetime.now(timezone.utc)
+        by_cat = {c.slug: [a for a in articles if a.category == c.slug] for c in self.s.categories}
+
+        self.write("/", "index.html", articles=articles[:INDEX_SIZE], by_cat=by_cat, now=now, active=None)
+        for cat in self.s.categories:
+            self.paginate(f"/seccion/{cat.slug}/", "list.html", by_cat[cat.slug],
+                          heading=cat.name, active=cat.slug, now=now)
+        self.paginate("/ultimas/", "list.html", articles, heading="Últimas noticias", active="ultimas", now=now)
+
+        for article in articles:
+            related = [a for a in by_cat.get(article.category, []) if a is not article][:4]
+            self.write(article.url_path, "article.html", article=article, related=related, now=now,
+                       active=article.category)
+
+        self.write("/acerca/", "about.html", now=now, active="acerca")
+        self.write("/404.html", "404.html", now=now, active=None)
+        self.write("/feed.xml", "feed.xml", articles=articles[:50], now=now)
+        self.write("/sitemap.xml", "sitemap.xml", articles=articles, now=now)
+        (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {self.abs_url('/sitemap.xml')}\n", encoding="utf-8")
+        (out / ".nojekyll").write_text("", encoding="utf-8")
+        log.info("Built %d articles into %s", len(articles), out)
+        return len(articles)
+
+
+def build_site(settings: Settings) -> int:
+    return SiteBuilder(settings).build()

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_card.html" import card %}
+{% block content %}
+{% if not articles %}
+  <section class="empty">
+    <h1>Todavía no hay noticias</h1>
+    <p>La redacción automática publicará los primeros artículos en su próxima ejecución.</p>
+  </section>
+{% else %}
+  <section class="front">
+    <div class="lead">{{ card(articles[0], 'lead') }}</div>
+    <div class="secondary">
+      {% for a in articles[1:4] %}{{ card(a) }}{% endfor %}
+    </div>
+  </section>
+
+  <section class="latest">
+    <h2 class="section-title">Lo último</h2>
+    <div class="grid">
+      {% for a in articles[4:16] %}{{ card(a) }}{% endfor %}
+    </div>
+  </section>
+
+  <section class="by-section">
+    {% for cat in site.categories if by_cat[cat.slug] %}
+    <div class="section-block">
+      <h2 class="section-title"><a href="{{ url('/seccion/' ~ cat.slug ~ '/') }}">{{ cat.name }}</a></h2>
+      {% for a in by_cat[cat.slug][:4] %}{{ card(a, 'compact', show_dek=loop.first) }}{% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

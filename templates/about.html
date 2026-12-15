@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Cómo funciona · {{ site.title }}{% endblock %}
+{% block content %}
+<article class="story">
+  <header class="story-head"><h1>Cómo funciona {{ site.title }}</h1></header>
+  <div class="story-body">
+    <p>{{ site.title }} es un diario digital que funciona de forma autónoma. Cada pocas horas, un proceso automático:</p>
+    <ol>
+      <li><strong>Lee los titulares</strong> que publican medios españoles en sus canales RSS ({{ site.feeds | map(attribute='name') | unique | join(', ') }}).</li>
+      <li><strong>Selecciona las historias</strong> más relevantes: un modelo de inteligencia artificial actúa como editor, agrupa las piezas que cuentan el mismo hecho y descarta opinión, publicidad y temas ya cubiertos.</li>
+      <li><strong>Redacta un artículo original</strong> para cada historia a partir de los textos de esas fuentes, con instrucciones estrictas de no inventar datos y de atribuir las afirmaciones.</li>
+      <li><strong>Publica</strong> el artículo con la lista de fuentes enlazadas.</li>
+    </ol>
+    <h2>Transparencia</h2>
+    <p>Todos los textos de este sitio están generados por inteligencia artificial y se publican sin revisión humana previa. Aunque el sistema está diseñado para ceñirse a los hechos de las fuentes, puede cometer errores. Cada artículo enlaza los originales: el periodismo lo hacen los medios citados.</p>
+    <p>Modelo utilizado: {{ site.pipeline.model }}.</p>
+  </div>
+</article>
+{% endblock %}

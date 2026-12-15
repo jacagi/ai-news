@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>{{ site.title }}</title>
+  <link>{{ abs_url('/') }}</link>
+  <description>{{ site.tagline }}</description>
+  <language>{{ site.language }}</language>
+  <lastBuildDate>{{ now | rfc822 }}</lastBuildDate>
+  <atom:link href="{{ abs_url('/feed.xml') }}" rel="self" type="application/rss+xml"/>
+  {% for a in articles %}
+  <item>
+    <title>{{ a.title }}</title>
+    <link>{{ abs_url(a.url_path) }}</link>
+    <guid isPermaLink="true">{{ abs_url(a.url_path) }}</guid>
+    <pubDate>{{ a.date | rfc822 }}</pubDate>
+    <category>{{ category_name(a.category) }}</category>
+    <description>{{ a.dek }}</description>
+  </item>
+  {% endfor %}
+</channel>
+</rss>
