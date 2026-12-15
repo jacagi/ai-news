@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 from datetime import datetime, timezone
@@ -61,7 +62,13 @@ class SiteBuilder:
         self.env.filters["rfc822"] = lambda d: format_datetime(d.astimezone(timezone.utc))
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
         self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name,
-                                card_path=self.card_path)
+                                card_path=self.card_path, illustration=self.illustration)
+        # Section illustrations (tools/illustrations.py), shown when an article has no photo.
+        folder = settings.root / "static" / "illustrations"
+        self.illustrations: dict[str, list[str]] = {}
+        for svg in sorted(folder.glob("*.svg")) if folder.exists() else []:
+            section = svg.stem.rsplit("-", 1)[0]
+            self.illustrations.setdefault(section, []).append(f"/static/illustrations/{svg.name}")
 
     # -- helpers exposed to templates -------------------------------------------------
     def url(self, path: str) -> str:
@@ -74,6 +81,13 @@ class SiteBuilder:
     def card_path(article: Article) -> str:
         """Site path of the article's headline card (its preview image when shared)."""
         return f"/cards/{article.date:%Y/%m/%d}/{article.slug}.png"
+
+    def illustration(self, article: Article) -> str | None:
+        """Site path of a section illustration for an article without a photo; stable per article."""
+        options = self.illustrations.get(article.category)
+        if not options:
+            return None
+        return options[int(hashlib.sha1(article.slug.encode()).hexdigest(), 16) % len(options)]
 
     def category_name(self, slug: str) -> str:
         cat = self.s.category(slug)

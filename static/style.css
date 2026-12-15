@@ -63,6 +63,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .card-photo { display: block; margin-bottom: 10px; }
 .card-photo img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: 50% 25%; background: var(--rule); }
 .story-photo img { display: block; max-width: 100%; width: auto; height: auto; max-height: 560px; margin: 0 auto; }
+.story-illustration img { width: 100%; max-height: none; aspect-ratio: 2 / 1; object-fit: cover; }
 .story-photo { margin: 0 0 22px; }
 .story-photo figcaption { color: var(--muted); font-size: 0.85rem; line-height: 1.45; margin-top: 6px; }
 .photo-credit { display: block; font-size: 0.78rem; }

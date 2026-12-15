@@ -173,6 +173,20 @@ def test_article_gets_photo_and_build_outputs_photo_and_card(settings, monkeypat
     assert f'/ai-news/images/{article.image["file"]}' in index  # lead card uses the full-size photo
 
 
+def test_article_without_photo_gets_a_section_illustration(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    settings.pipeline.photos = False
+    _run(settings, FakeClient(EDITOR, research_rounds(), writer_reply()))
+    article = load_all(settings.content_dir)[0]
+    assert article.image is None
+    build_site(settings)
+    html = (settings.output_dir / article.url_path.lstrip("/") / "index.html").read_text()
+    assert 'src="/ai-news/static/illustrations/economia-' in html
+    assert "Ilustración de la sección Economía, generada por IA. No representa la noticia." in html
+    index = (settings.output_dir / "index.html").read_text()
+    assert "/ai-news/static/illustrations/economia-" in index
+
+
 def test_preview_finds_photo_without_downloading(settings, monkeypatch, capsys):
     from .test_photos import finder
 

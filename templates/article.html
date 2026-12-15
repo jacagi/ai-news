@@ -43,6 +43,11 @@
         · consultado el {{ article.date | date_es }}</span>
     </figcaption>
   </figure>
+  {% elif illustration(article) %}
+  <figure class="story-photo story-illustration">
+    <img src="{{ url(illustration(article)) }}" width="1200" height="800" alt="">
+    <figcaption>Ilustración de la sección {{ category_name(article.category) }}, generada por IA. No representa la noticia.</figcaption>
+  </figure>
   {% endif %}
 
   <div class="story-body">

@@ -5,6 +5,10 @@
     <img src="{{ url('/images/' ~ (a.image.file if size == 'lead' else a.image.thumb)) }}" alt="" loading="lazy"
          width="{{ a.image.width }}" height="{{ a.image.height }}">
   </a>
+  {% elif size in ('lead', 'normal') and illustration(a) %}
+  <a class="card-photo" href="{{ url(a.url_path) }}" tabindex="-1" aria-hidden="true">
+    <img src="{{ url(illustration(a)) }}" alt="" loading="lazy" width="1200" height="800">
+  </a>
   {% endif %}
   <a class="kicker" href="{{ url('/seccion/' ~ a.category ~ '/') }}">{{ category_name(a.category) }}</a>
   <h{{ 2 if size == 'lead' else 3 }} class="card-title"><a href="{{ url(a.url_path) }}">{{ a.title }}</a></h{{ 2 if size == 'lead' else 3 }}>
