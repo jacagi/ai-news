@@ -28,6 +28,21 @@ def response(content, stop_reason="end_turn", model="claude-opus-5-5", searches=
     )
 
 
+class FakeStream:
+    def __init__(self, message):
+        self.message = message
+        self.request_id = "req_test"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_final_message(self):
+        return self.message
+
+
 class FakeClient:
     """Stands in for anthropic.Anthropic(). Routes each call by its system prompt:
     editor and writer get canned JSON; research gets the scripted list of responses in order."""
@@ -37,7 +52,8 @@ class FakeClient:
         self.editor_reply = editor_reply
         self.research_responses = list(research_responses)
         self.writer_reply = writer_reply
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+        # Only the streaming helper: LLM must stream (non-streaming calls with a large max_tokens fail).
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=lambda **kw: FakeStream(self._create(**kw))))
 
     def _create(self, **kwargs):
         # Copy messages: the caller keeps appending to the same list.

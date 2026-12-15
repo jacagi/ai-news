@@ -31,6 +31,7 @@ class Article:
     sources: list[Source] = field(default_factory=list)
     model: str = ""
     aliases: list[str] = field(default_factory=list)  # old URL paths that should redirect here
+    image: dict | None = None  # photo metadata (see ainews/photos.py Photo), file relative to content/images
 
     @property
     def url_path(self) -> str:
@@ -85,6 +86,8 @@ def save_article(content_dir: Path, article: Article) -> Path:
     }
     if article.aliases:
         meta["aliases"] = article.aliases
+    if article.image:
+        meta["image"] = article.image
     front = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=1000)
     path.write_text(f"---\n{front}---\n\n{article.body.strip()}\n", encoding="utf-8")
     return path
@@ -106,6 +109,7 @@ def load_article(path: Path) -> Article:
         sources=[Source(**s) for s in meta.get("sources") or []],
         model=meta.get("model", ""),
         aliases=meta.get("aliases") or [],
+        image=meta.get("image") or None,
     )
 
 

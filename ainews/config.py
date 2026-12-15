@@ -81,6 +81,7 @@ class PipelineSettings:
     max_research_turns: int = 8
     fetch_max_tokens: int = 6000
     bluesky_lookback_days: int = 7
+    photos: bool = True  # add a credited official or Wikimedia Commons photo when one is available
 
 
 @dataclass
@@ -97,6 +98,7 @@ class Settings:
     research: ResearchSources
     root: Path = ROOT
     content_dir: Path = field(default=ROOT / "content" / "articles")
+    images_dir: Path = field(default=ROOT / "content" / "images")
     state_path: Path = field(default=ROOT / "data" / "state.json")
     output_dir: Path = field(default=ROOT / "_site")
 
@@ -142,6 +144,7 @@ def load_settings(root: Path = ROOT) -> Settings:
         ),
         root=root,
         content_dir=root / "content" / "articles",
+        images_dir=root / "content" / "images",
         state_path=root / "data" / "state.json",
         output_dir=root / "_site",
     )

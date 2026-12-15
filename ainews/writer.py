@@ -39,6 +39,7 @@ Reglas de redacción:
 - Entradilla: una o dos frases que resuman la noticia.
 - Etiquetas: de 2 a 5 nombres propios o temas (personas, instituciones, lugares, asuntos).
 - source_ids: los números de las fuentes de la lista que respaldan lo que has escrito (al menos una).
+- photo_subject: el título del artículo de Wikipedia en español sobre la persona, institución o lugar protagonista de la noticia, tal como se llama en Wikipedia (p. ej. "Elma Saiz", "Audiencia Nacional (España)", "Instituto Nacional de Estadística (España)"). Debe aparecer en el dossier. Déjalo vacío si no hay un protagonista claro.
 
 Si el dossier no basta para una noticia sólida, pon "publish" a false y explica el motivo en "skip_reason"."""
 
@@ -53,8 +54,10 @@ SCHEMA = {
         "tags": {"type": "array", "items": {"type": "string"}},
         "body_markdown": {"type": "string"},
         "source_ids": {"type": "array", "items": {"type": "integer"}},
+        "photo_subject": {"type": "string"},
     },
-    "required": ["publish", "skip_reason", "title", "dek", "location", "tags", "body_markdown", "source_ids"],
+    "required": ["publish", "skip_reason", "title", "dek", "location", "tags", "body_markdown", "source_ids",
+                 "photo_subject"],
     "additionalProperties": False,
 }
 
@@ -73,6 +76,7 @@ class Draft:
     tags: list[str]
     location: str
     sources: list[Source]
+    photo_subject: str = ""
 
 
 def clean_body(body: str) -> str:
@@ -124,4 +128,5 @@ def write_article(llm: LLM, story: Story, dossier: Dossier, now: datetime, outle
         log.warning("Draft lists no valid source; skipping: %s", title)
         return None
     tags = [t.strip() for t in result["tags"] if t.strip()][:6]
-    return Draft(title=title, dek=dek, body=body, tags=tags, location=result["location"].strip(), sources=used)
+    return Draft(title=title, dek=dek, body=body, tags=tags, location=result["location"].strip(), sources=used,
+                 photo_subject=(result.get("photo_subject") or "").strip())

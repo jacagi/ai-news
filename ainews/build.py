@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import markdown
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from .cards import render_card
 from .config import Settings
 from .store import Article, load_all
 from .textutil import truncate
@@ -59,7 +60,8 @@ class SiteBuilder:
         self.env.filters["excerpt"] = excerpt
         self.env.filters["rfc822"] = lambda d: format_datetime(d.astimezone(timezone.utc))
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
-        self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name)
+        self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name,
+                                card_path=self.card_path)
 
     # -- helpers exposed to templates -------------------------------------------------
     def url(self, path: str) -> str:
@@ -67,6 +69,11 @@ class SiteBuilder:
 
     def abs_url(self, path: str) -> str:
         return f"{self.s.base_url}{path}"
+
+    @staticmethod
+    def card_path(article: Article) -> str:
+        """Site path of the article's headline card (its preview image when shared)."""
+        return f"/cards/{article.date:%Y/%m/%d}/{article.slug}.png"
 
     def category_name(self, slug: str) -> str:
         cat = self.s.category(slug)
@@ -99,6 +106,8 @@ class SiteBuilder:
             shutil.rmtree(out)
         out.mkdir(parents=True)
         shutil.copytree(self.s.root / "static", out / "static")
+        if self.s.images_dir.exists():
+            shutil.copytree(self.s.images_dir, out / "images")
 
         articles = load_all(self.s.content_dir)
         now = datetime.now(timezone.utc)
@@ -114,6 +123,8 @@ class SiteBuilder:
             related = [a for a in by_cat.get(article.category, []) if a is not article][:4]
             self.write(article.url_path, "article.html", article=article, related=related, now=now,
                        active=article.category)
+            render_card(article.title, self.category_name(article.category), self.s.title,
+                        self.date_es(article.date), out / self.card_path(article).lstrip("/"))
             for alias in article.aliases:
                 self.write(alias, "redirect.html", target=article.url_path)
 

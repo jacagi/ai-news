@@ -72,14 +72,18 @@ class LLM:
         output_config: dict = {"effort": self.effort}
         if output_format:
             output_config["format"] = output_format
-        response = self.client.beta.messages.create(
+        # Streamed, then read whole: the SDK refuses non-streaming requests whose max_tokens could
+        # take over 10 minutes, and long requests are safer streamed (idle connections drop).
+        with self.client.beta.messages.stream(
             model=self.model,
             max_tokens=max_tokens,
             output_config=output_config,
             betas=[FALLBACK_BETA],
             fallbacks="default",
             **kwargs,
-        )
+        ) as stream:
+            response = stream.get_final_message()
+            request_id = getattr(stream, "request_id", None)
         usage = response.usage
         server = getattr(usage, "server_tool_use", None)
         cost = estimate_cost(response.model, usage)
@@ -96,7 +100,7 @@ class LLM:
             getattr(server, "web_search_requests", 0) if server else 0,
             getattr(server, "web_fetch_requests", 0) if server else 0,
             "?" if cost is None else f"${cost:.3f}",
-            getattr(response, "_request_id", None),
+            request_id or getattr(response, "_request_id", None),
         )
         return response
 
