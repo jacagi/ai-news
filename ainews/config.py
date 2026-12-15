@@ -25,6 +25,46 @@ class Feed:
     category: str
 
 
+@dataclass(frozen=True)
+class WebSource:
+    domain: str
+    name: str
+
+
+@dataclass(frozen=True)
+class BlueskyAccount:
+    handle: str
+    name: str
+
+
+@dataclass
+class ResearchSources:
+    web: list[WebSource]
+    bluesky: list[BlueskyAccount]
+
+    @property
+    def domains(self) -> list[str]:
+        return [w.domain for w in self.web]
+
+    def web_source_for(self, url_or_host: str) -> WebSource | None:
+        """The approved source a URL (or hostname) belongs to, if any."""
+        host = urlparse(url_or_host).hostname if "//" in url_or_host else url_or_host
+        host = (host or "").lower().rstrip(".")
+        for source in self.web:
+            if host == source.domain or host.endswith("." + source.domain):
+                return source
+        return None
+
+    def bluesky_name(self, handle: str) -> str | None:
+        """Display name of an approved Bluesky account, or None if it is not approved."""
+        handle = handle.lower()
+        for account in self.bluesky:
+            if account.handle == handle:
+                return account.name
+        source = self.web_source_for(handle)
+        return source.name if source else None
+
+
 @dataclass
 class PipelineSettings:
     model: str = "claude-opus-5-5"
@@ -32,10 +72,13 @@ class PipelineSettings:
     max_articles_per_run: int = 4
     candidate_max_age_hours: int = 12
     max_candidates: int = 250
-    max_sources_per_story: int = 4
-    source_text_chars: int = 6000
     dedupe_window_days: int = 3
     state_retention_days: int = 14
+    max_searches_per_story: int = 5
+    max_fetches_per_story: int = 6
+    max_research_turns: int = 8
+    fetch_max_tokens: int = 6000
+    bluesky_lookback_days: int = 7
 
 
 @dataclass
@@ -49,6 +92,7 @@ class Settings:
     categories: list[Category]
     feeds: list[Feed]
     pipeline: PipelineSettings
+    research: ResearchSources
     root: Path = ROOT
     content_dir: Path = field(default=ROOT / "content" / "articles")
     state_path: Path = field(default=ROOT / "data" / "state.json")
@@ -66,6 +110,7 @@ class Settings:
 def load_settings(root: Path = ROOT) -> Settings:
     site = yaml.safe_load((root / "config" / "site.yaml").read_text(encoding="utf-8"))
     feeds_cfg = yaml.safe_load((root / "config" / "feeds.yaml").read_text(encoding="utf-8"))
+    research_cfg = yaml.safe_load((root / "config" / "research.yaml").read_text(encoding="utf-8"))
 
     pipeline = PipelineSettings(**(site.get("pipeline") or {}))
     if os.environ.get("AINEWS_MODEL"):
@@ -85,6 +130,10 @@ def load_settings(root: Path = ROOT) -> Settings:
         categories=[Category(**c) for c in site["categories"]],
         feeds=[Feed(**f) for f in feeds_cfg["feeds"]],
         pipeline=pipeline,
+        research=ResearchSources(
+            web=[WebSource(domain=w["domain"].lower(), name=w["name"]) for w in research_cfg["web"]],
+            bluesky=[BlueskyAccount(handle=b["handle"].lower(), name=b["name"]) for b in research_cfg.get("bluesky") or []],
+        ),
         root=root,
         content_dir=root / "content" / "articles",
         state_path=root / "data" / "state.json",

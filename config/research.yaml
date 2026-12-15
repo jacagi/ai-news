@@ -1,0 +1,135 @@
+# Approved sources for research. Articles are written ONLY from these.
+# Newspaper headlines are used as tips about what happened; their texts are never read.
+#
+# web: domains the web search and page fetch tools may use. A domain covers its
+#      subdomains (europa.eu covers ec.europa.eu, europarl.europa.eu, ...).
+# bluesky: accounts whose posts may be used, as statements attributed to them.
+#      Any Bluesky account whose handle is one of the web domains below (or a
+#      subdomain of one), such as policia.es or aemet.es, is also approved:
+#      a domain handle proves the account belongs to that institution.
+
+web:
+  # Government, State and Parliament
+  - {domain: lamoncloa.gob.es, name: La Moncloa}
+  - {domain: boe.es, name: BOE}
+  - {domain: casareal.es, name: Casa Real}
+  - {domain: congreso.es, name: Congreso de los Diputados}
+  - {domain: senado.es, name: Senado}
+  - {domain: hacienda.gob.es, name: Ministerio de Hacienda}
+  - {domain: interior.gob.es, name: Ministerio del Interior}
+  - {domain: exteriores.gob.es, name: Ministerio de Asuntos Exteriores}
+  - {domain: defensa.gob.es, name: Ministerio de Defensa}
+  - {domain: mjusticia.gob.es, name: Ministerio de Justicia}
+  - {domain: sanidad.gob.es, name: Ministerio de Sanidad}
+  - {domain: inclusion.gob.es, name: Ministerio de Inclusión y Seguridad Social}
+  - {domain: seg-social.es, name: Seguridad Social}
+  - {domain: trabajo.gob.es, name: Ministerio de Trabajo}
+  - {domain: sepe.es, name: SEPE}
+  - {domain: mineco.gob.es, name: Ministerio de Economía}
+  - {domain: transportes.gob.es, name: Ministerio de Transportes}
+  - {domain: miteco.gob.es, name: Ministerio para la Transición Ecológica}
+  - {domain: mapa.gob.es, name: Ministerio de Agricultura}
+  - {domain: educacionfpydeportes.gob.es, name: Ministerio de Educación y Deportes}
+  - {domain: ciencia.gob.es, name: Ministerio de Ciencia}
+  - {domain: cultura.gob.es, name: Ministerio de Cultura}
+  - {domain: vivienda.gob.es, name: Ministerio de Vivienda}
+  - {domain: igualdad.gob.es, name: Ministerio de Igualdad}
+  - {domain: digital.gob.es, name: Ministerio para la Transformación Digital}
+  - {domain: csd.gob.es, name: Consejo Superior de Deportes}
+  # Statistics, regulators and independent bodies
+  - {domain: ine.es, name: INE}
+  - {domain: bde.es, name: Banco de España}
+  - {domain: cnmv.es, name: CNMV}
+  - {domain: cnmc.es, name: CNMC}
+  - {domain: airef.es, name: AIReF}
+  - {domain: cis.es, name: CIS}
+  - {domain: ree.es, name: Red Eléctrica}
+  # Justice
+  - {domain: poderjudicial.es, name: Poder Judicial}
+  - {domain: tribunalconstitucional.es, name: Tribunal Constitucional}
+  - {domain: fiscal.es, name: Fiscalía General del Estado}
+  # Security, emergencies and weather
+  - {domain: policia.es, name: Policía Nacional}
+  - {domain: guardiacivil.es, name: Guardia Civil}
+  - {domain: dgt.es, name: DGT}
+  - {domain: proteccioncivil.es, name: Protección Civil}
+  - {domain: aemet.es, name: AEMET}
+  - {domain: ign.es, name: Instituto Geográfico Nacional}
+  # Regional and city governments
+  - {domain: comunidad.madrid, name: Comunidad de Madrid}
+  - {domain: juntadeandalucia.es, name: Junta de Andalucía}
+  - {domain: gencat.cat, name: Generalitat de Catalunya}
+  - {domain: euskadi.eus, name: Gobierno Vasco}
+  - {domain: xunta.gal, name: Xunta de Galicia}
+  - {domain: gva.es, name: Generalitat Valenciana}
+  - {domain: jcyl.es, name: Junta de Castilla y León}
+  - {domain: castillalamancha.es, name: Junta de Castilla-La Mancha}
+  - {domain: aragon.es, name: Gobierno de Aragón}
+  - {domain: navarra.es, name: Gobierno de Navarra}
+  - {domain: carm.es, name: Región de Murcia}
+  - {domain: larioja.org, name: Gobierno de La Rioja}
+  - {domain: cantabria.es, name: Gobierno de Cantabria}
+  - {domain: asturias.es, name: Principado de Asturias}
+  - {domain: caib.es, name: Govern de les Illes Balears}
+  - {domain: gobiernodecanarias.org, name: Gobierno de Canarias}
+  - {domain: juntaex.es, name: Junta de Extremadura}
+  - {domain: madrid.es, name: Ayuntamiento de Madrid}
+  - {domain: barcelona.cat, name: Ajuntament de Barcelona}
+  # Political parties, unions and employers (their statements, attributed)
+  - {domain: psoe.es, name: PSOE}
+  - {domain: pp.es, name: Partido Popular}
+  - {domain: voxespana.es, name: Vox}
+  - {domain: movimientosumar.es, name: Sumar}
+  - {domain: podemos.info, name: Podemos}
+  - {domain: esquerra.cat, name: ERC}
+  - {domain: junts.cat, name: Junts}
+  - {domain: eajpnv.eus, name: PNV}
+  - {domain: ehbildu.eus, name: EH Bildu}
+  - {domain: bng.gal, name: BNG}
+  - {domain: ccoo.es, name: CCOO}
+  - {domain: ugt.es, name: UGT}
+  - {domain: ceoe.es, name: CEOE}
+  # Europe and international
+  - {domain: europa.eu, name: Unión Europea}
+  - {domain: un.org, name: Naciones Unidas}
+  - {domain: nato.int, name: OTAN}
+  - {domain: imf.org, name: FMI}
+  - {domain: oecd.org, name: OCDE}
+  - {domain: who.int, name: OMS}
+  # Science
+  - {domain: csic.es, name: CSIC}
+  - {domain: isciii.es, name: Instituto de Salud Carlos III}
+  - {domain: esa.int, name: Agencia Espacial Europea}
+  - {domain: nasa.gov, name: NASA}
+  # Sport
+  - {domain: laliga.com, name: LaLiga}
+  - {domain: rfef.es, name: RFEF}
+  - {domain: uefa.com, name: UEFA}
+  - {domain: fifa.com, name: FIFA}
+  - {domain: acb.com, name: ACB}
+  - {domain: coe.es, name: Comité Olímpico Español}
+  # Reference
+  - {domain: wikipedia.org, name: Wikipedia}
+
+bluesky:
+  # Institutions whose handle is their own domain (approved anyway; listed so searches include them).
+  - {handle: lamoncloa.gob.es, name: La Moncloa}
+  - {handle: inclusion.gob.es, name: Ministerio de Inclusión y Seguridad Social}
+  - {handle: policia.es, name: Policía Nacional}
+  - {handle: aemet.es, name: AEMET}
+  - {handle: bde.es, name: Banco de España}
+  - {handle: csic.es, name: CSIC}
+  - {handle: movimientosumar.es, name: Sumar}
+  # Verified accounts (Bluesky blue check) of ministers, parties and groups.
+  - {handle: yolandadiaz.bsky.social, name: Yolanda Díaz}
+  - {handle: oscarpuente.bsky.social, name: Óscar Puente}
+  - {handle: ernesturtasun.bsky.social, name: Ernest Urtasun}
+  - {handle: sirarego.bsky.social, name: Sira Rego}
+  - {handle: saraaagesen.bsky.social, name: Sara Aagesen}
+  - {handle: jmalbares.bsky.social, name: José Manuel Albares}
+  - {handle: saizelma.bsky.social, name: Elma Saiz}
+  - {handle: psoe-cef.bsky.social, name: PSOE}
+  - {handle: gpscongreso.bsky.social, name: Grupo Socialista en el Congreso}
+  - {handle: gpssenado.bsky.social, name: Grupo Socialista en el Senado}
+  - {handle: ahorapodemos.bsky.social, name: Podemos}
+  - {handle: ehbildu.bsky.social, name: EH Bildu}

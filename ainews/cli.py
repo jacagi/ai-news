@@ -18,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="fetch feeds, select stories and write new articles")
     p_run.add_argument("--max-articles", type=int, help="override max_articles_per_run")
     p_run.add_argument("--dry-run", action="store_true", help="only show which stories the editor would pick")
+    p_run.add_argument("--preview", action="store_true", help="research and write, print the articles, save nothing")
     p_build = sub.add_parser("build", help="render the static site into _site/")
     p_build.add_argument("--base-url", help="public URL of the site (e.g. https://user.github.io/ai-news)")
     p_all = sub.add_parser("all", help="run, then build")
@@ -42,8 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("run", "all"):
         if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_PROFILE")):
             logging.warning("No ANTHROPIC_API_KEY set; relying on an `ant auth login` profile if there is one")
-        published = run(settings, dry_run=getattr(args, "dry_run", False))
-        print(f"Published {len(published)} new article(s)")
+        preview = getattr(args, "preview", False)
+        published = run(settings, dry_run=getattr(args, "dry_run", False), preview=preview)
+        print(f"{'Previewed' if preview else 'Published'} {len(published)} article(s)")
     if args.command in ("build", "all"):
         count = build_site(settings)
         print(f"Built site with {count} article(s) at {settings.output_dir}")

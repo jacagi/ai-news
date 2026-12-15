@@ -1,29 +1,30 @@
 # AI News España
 
-An autonomous Spanish news site. Every two hours a GitHub Actions job reads the RSS feeds of Spanish outlets, has Claude pick the most relevant stories, writes an original article in Spanish for each one (citing and linking its sources), commits the articles to this repository and publishes the static site on GitHub Pages.
+An autonomous Spanish news site. Every two hours a GitHub Actions job reads the headlines of Spanish outlets to see what is happening, has Claude pick the stories that can be checked in official sources, researches each one only in approved public sources (government, BOE, INE, Parliament, courts, regional governments, EU bodies, parties, official Bluesky accounts...), writes an original article in Spanish from that research, commits it and publishes the static site on GitHub Pages.
+
+Newspaper headlines are only a tip about what happened. The system never downloads or reads newspaper articles, never sends their text to the model, and articles never cite or mention newspapers.
 
 ## How it works
 
 ```
-RSS feeds ──► candidates ──► Editor (Claude) ──► stories ──► source pages ──► Writer (Claude) ──► Markdown ──► static site
- config/feeds.yaml          groups headlines,               fetched and                         content/articles/   _site/
-                            discards opinion,               extracted with                      (committed)         (GitHub Pages)
-                            avoids repeats                  trafilatura
+RSS headlines ──► Editor (Claude) ──► stories ──► Researcher (Claude + tools) ──► dossier ──► Writer (Claude) ──► Markdown ──► static site
+ config/feeds.yaml  picks stories that              web search / page fetch on        facts with       original article,    content/articles/   _site/
+ (titles only)      official sources can confirm    approved domains + Bluesky        verified URLs    sources linked       (committed)         (GitHub Pages)
 ```
 
-1. **Fetch** (`ainews/feeds.py`): reads every feed in `config/feeds.yaml`, keeps items from the last 12 hours that haven't been used yet (`data/state.json`), and interleaves outlets so high-volume feeds don't crowd out the others.
-2. **Edit** (`ainews/editor.py`): one Claude call receives the headlines plus the titles published in the last few days, groups headlines about the same event, drops opinion, ads and routine pieces, and returns up to N stories with a section and an angle.
-3. **Write** (`ainews/writer.py`): for each story the source pages are downloaded and their text extracted, then Claude writes an original article (title, standfirst, 300-650 word body, tags) under strict rules: facts only from the sources, attribution, no invented quotes, no copied sentences. It can decline when the material isn't solid enough.
-4. **Store** (`ainews/store.py`): articles are saved as Markdown with YAML front matter under `content/articles/YYYY/MM/`.
-5. **Build** (`ainews/build.py`): Jinja2 templates render the front page, section pages, article pages, an RSS feed, a sitemap and an "about" page into `_site/`.
+1. **Headlines** (`ainews/feeds.py`): reads the feeds in `config/feeds.yaml` and keeps only each entry's headline, link and date from the last 12 hours, skipping ones already used (`data/state.json`).
+2. **Edit** (`ainews/editor.py`): one Claude call groups headlines about the same event and picks up to N stories that official sources can confirm. It drops exclusives, interviews, leaks, opinion and routine pieces, and stories published in the last few days.
+3. **Research** (`ainews/researcher.py`): for each story Claude uses web search and page fetch restricted to the domains in `config/research.yaml`, plus a Bluesky search limited to approved accounts (`ainews/bluesky.py`). It returns a dossier of facts and literal quotes, each with its URL, or "not verified", in which case the story is dropped. Only URLs that the tools actually returned from approved sources are kept; claims without one are removed.
+4. **Write** (`ainews/writer.py`): Claude writes an original article only from the dossier, attributing facts to the official source and statements to whoever made them. Drafts that name a news outlet are rejected.
+5. **Store and build** (`ainews/store.py`, `ainews/build.py`): articles are saved as Markdown with YAML front matter under `content/articles/YYYY/MM/`, and Jinja2 templates render the front page, sections, articles, an RSS feed, a sitemap and an "about" page into `_site/`.
 
-Every article page states that it was written by AI without human review and lists its sources.
+Every article page states that it was written by AI without human review and links the public sources it used.
 
 ## Setup (GitHub Actions + Pages)
 
 1. Add a repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
 2. Enable Pages with **Source: GitHub Actions** (Settings → Pages).
-3. Merge to `master`. The `Newsroom` workflow runs every two hours; run it by hand from the Actions tab to publish the first articles straight away (you can set how many).
+3. Merge to `master`. The `Newsroom` workflow runs every two hours. Run it by hand from the Actions tab to publish straight away (you can set how many articles), or tick **preview** to research and write without publishing: the articles and research dossiers appear in the job log.
 
 Scheduled workflows only run on the default branch, and GitHub pauses them after 60 days without repository activity (the bot's own commits count as activity).
 
@@ -40,6 +41,7 @@ ant auth login   # or set ANTHROPIC_API_KEY
 
 ```bash
 python -m ainews run --dry-run      # show which stories the editor would pick
+python -m ainews run --preview --max-articles 1   # research and write, print, save nothing
 python -m ainews run --max-articles 2
 python -m ainews build && python -m http.server -d _site 8000
 ```
@@ -51,13 +53,14 @@ python -m pytest -q
 ## Configuration
 
 - `config/site.yaml`: site name, sections, model (`claude-opus-5-5` by default), effort, articles per run, time windows.
-- `config/feeds.yaml`: the RSS sources. The `category` of a feed is only a hint for the editor.
+- `config/feeds.yaml`: the RSS feeds used for headlines. The `category` of a feed is only a hint for the editor.
+- `config/research.yaml`: the approved sources: web domains for search and fetch, and Bluesky accounts. Any Bluesky account whose handle is an approved domain (such as `policia.es`) is approved too.
 - Environment overrides: `AINEWS_MODEL`, `AINEWS_MAX_ARTICLES`, `AINEWS_BASE_URL`.
 - Schedule: the `cron` line in `.github/workflows/newsroom.yml`.
 
 ## Cost
 
-With the defaults (4 articles per run, every 2 hours, `claude-opus-5-5` at medium effort) expect roughly $0.40-0.60 per run, about $5-7 a day ($150-200 a month). Lower `max_articles_per_run`, run less often, or set `AINEWS_MODEL=claude-sonnet-5-5` to reduce it. Each run logs the tokens used per call.
+Each article now costs more than before because of the research: several rounds of searching and reading official pages (cached between rounds), $10 per 1,000 web searches, then the writing call. My rough estimate is $0.30-0.50 per article researched, including stories that end up unverified and are dropped, plus about $0.10 per run for the editor. With the defaults (up to 4 stories per run, every 2 hours) that is roughly $15-25 a day. Every Claude call logs its tokens, searches and fetches, so a preview run gives real numbers. To spend less, lower `max_articles_per_run`, `max_searches_per_story` or `max_fetches_per_story`, or run less often.
 
 ## Moving off GitHub Pages later
 

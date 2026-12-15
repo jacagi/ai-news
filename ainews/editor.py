@@ -10,21 +10,21 @@ from zoneinfo import ZoneInfo
 from .config import Settings
 from .feeds import Item
 from .llm import LLM
-from .textutil import truncate
 
 log = logging.getLogger(__name__)
 
 SYSTEM = """Eres el editor jefe de AI News España, un diario digital que cubre la actualidad de España.
-Cada pocas horas recibes la lista de titulares publicados por distintos medios españoles y decides qué historias merece la pena contar.
+Cada pocas horas recibes los titulares que han publicado distintos medios españoles. Los titulares solo te sirven para saber qué está pasando: después, un documentalista comprobará cada historia elegida en fuentes públicas oficiales (Gobierno y ministerios, BOE, INE, Congreso, tribunales, comunidades autónomas, organismos europeos, partidos, federaciones deportivas, cuentas oficiales en Bluesky) y solo con eso se escribirá la noticia.
 
 Tu trabajo:
 1. Agrupa los titulares que tratan del MISMO hecho noticioso (aunque estén redactados de forma distinta o vengan de medios diferentes).
-2. Elige las historias más relevantes para un lector en España: política, economía, sociedad, sucesos de interés general, internacional con impacto en España, cultura, ciencia, tecnología y deportes. Prioriza hechos confirmados con consecuencias reales y las historias que cubren varios medios.
-3. Descarta: artículos de opinión, columnas y tribunas, contenido patrocinado, ofertas y chollos, horóscopos, loterías y sorteos, recetas, guías de compras, previsiones rutinarias (precio de la luz del día, tiempo), directos sin un hecho concreto, y piezas sin interés informativo.
-4. No repitas historias ya publicadas (te doy sus titulares) salvo que haya un desarrollo nuevo y significativo; en ese caso descríbelo en "angle".
-5. Busca variedad de secciones cuando la relevancia sea similar.
+2. Elige las historias más relevantes para un lector en España que se puedan verificar en fuentes oficiales: decisiones del Gobierno y del Consejo de Ministros, datos oficiales (INE, paro, IPC, Banco de España), normas del BOE, actividad parlamentaria, resoluciones judiciales, anuncios de instituciones, comunidades autónomas y la Unión Europea, avisos de AEMET o Protección Civil, resultados y decisiones deportivas oficiales, anuncios científicos. Prioriza hechos con consecuencias reales y las historias que cubren varios medios.
+3. Descarta lo que no se pueda verificar fuera de la prensa: exclusivas e investigaciones propias de un medio, entrevistas, filtraciones, rumores, crónicas de ambiente.
+4. Descarta también: artículos de opinión, columnas y tribunas, contenido patrocinado, ofertas y chollos, horóscopos, loterías y sorteos, recetas, guías de compras, previsiones rutinarias (precio de la luz del día, tiempo), directos sin un hecho concreto, y piezas sin interés informativo.
+5. No repitas historias ya publicadas (te doy sus titulares) salvo que haya un desarrollo nuevo y significativo; en ese caso descríbelo en "angle".
+6. Busca variedad de secciones cuando la relevancia sea similar.
 
-Para cada historia elegida, devuelve los identificadores de TODOS los titulares que la cubren (preferiblemente de medios distintos), la sección y un breve enfoque.
+Para cada historia elegida, devuelve los identificadores de TODOS los titulares que la cubren, la sección, y en "angle" qué hecho hay que comprobar y qué fuente oficial probablemente lo confirma.
 Ordena las historias de mayor a menor importancia."""
 
 
@@ -45,7 +45,7 @@ def _schema(categories: list[str]) -> dict:
                 "items": {
                     "type": "object",
                     "properties": {
-                        "angle": {"type": "string", "description": "Qué ha pasado y qué enfoque debe tener el artículo, en una o dos frases."},
+                        "angle": {"type": "string", "description": "Qué hecho hay que comprobar y qué fuente oficial probablemente lo confirma, en una o dos frases."},
                         "category": {"type": "string", "enum": categories},
                         "item_ids": {"type": "array", "items": {"type": "string"}},
                         "reason": {"type": "string", "description": "Por qué es relevante, en una frase."},
@@ -61,11 +61,11 @@ def _schema(categories: list[str]) -> dict:
 
 
 def format_candidates(items: list[Item], tz: ZoneInfo) -> str:
+    """Headlines only: the editor never sees the outlets' summaries or texts."""
     lines = []
     for item in items:
         when = item.published.astimezone(tz).strftime("%d/%m %H:%M")
-        summary = truncate(item.summary, 160)
-        lines.append(f"[{item.id}] {item.source} · {item.category_hint} · {when} — {item.title}" + (f" | {summary}" if summary else ""))
+        lines.append(f"[{item.id}] {item.source} · {item.category_hint} · {when} — {item.title}")
     return "\n".join(lines)
 
 

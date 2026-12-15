@@ -8,6 +8,10 @@ on:
       max_articles:
         description: "Maximum articles to write in this run (blank = config default)"
         required: false
+      preview:
+        description: "Preview only: research and write, show the articles in the log, publish nothing"
+        type: boolean
+        default: false
   push:
     branches: [master]       # rebuild the site (without writing articles) on code changes
 
@@ -40,10 +44,10 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AINEWS_MAX_ARTICLES: ${{ inputs.max_articles }}
-        run: python -m ainews run
+        run: python -m ainews run ${{ inputs.preview && '--preview' || '' }}
 
       - name: Commit articles
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && !inputs.preview
         run: |
           git config user.name "ai-news-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -57,18 +61,22 @@ jobs:
           fi
 
       - name: Configure Pages
+        if: ${{ !inputs.preview }}
         id: pages
         uses: actions/configure-pages@v5
 
       - name: Build site
+        if: ${{ !inputs.preview }}
         run: python -m ainews build --base-url "${{ steps.pages.outputs.base_url }}"
 
       - uses: actions/upload-pages-artifact@v3
+        if: ${{ !inputs.preview }}
         with:
           path: _site
 
   deploy:
     needs: update
+    if: ${{ !inputs.preview }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

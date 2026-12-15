@@ -1,7 +1,6 @@
 anthropic>=2.21,<3
 feedparser==6.0.14
 httpx==0.29.0
-trafilatura==2.4.0
 Jinja2==3.1.6
 Markdown==3.11.4
 PyYAML==6.0.5
