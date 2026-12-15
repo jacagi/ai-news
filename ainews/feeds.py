@@ -1,4 +1,4 @@
-"""Fetches RSS/Atom feeds and normalises their entries into candidate items."""
+"""Fetches RSS/Atom feeds and keeps each entry's headline, link and date (never its summary or text)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import feedparser
 import httpx
 
 from .config import Feed
-from .textutil import strip_html, truncate
+from .textutil import strip_html
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +26,6 @@ class Item:
     source: str
     category_hint: str
     title: str
-    summary: str
     link: str
     published: datetime
 
@@ -57,14 +56,12 @@ def parse_feed(feed: Feed, content: bytes) -> list[Item]:
         published = _entry_time(entry)
         if not link or not title or not published:
             continue
-        summary = strip_html(entry.get("summary", "") or entry.get("description", ""))
         items.append(
             Item(
                 id=item_id(link),
                 source=feed.name,
                 category_hint=feed.category,
                 title=title,
-                summary=truncate(summary, 400),
                 link=link.strip(),
                 published=published,
             )

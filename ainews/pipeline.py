@@ -1,33 +1,24 @@
-"""One full newsroom cycle: fetch feeds, pick stories, write and store articles."""
+"""One full newsroom cycle: fetch headlines, pick stories, research them, write and store articles."""
 
 from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import anthropic
 
+from .bluesky import Bluesky
 from .config import Settings
 from .editor import Story, select_stories
-from .extract import make_client, source_text
 from .feeds import Item, fetch_all
 from .llm import FATAL_ERRORS, LLM
+from .researcher import research
 from .state import State
-from .store import Article, Source, make_slug, recent_titles, save_article
+from .store import Article, make_slug, recent_titles, save_article
 from .writer import write_article
 
 log = logging.getLogger(__name__)
-
-
-def pick_sources(items: list[Item], limit: int) -> list[Item]:
-    """Prefer one item per outlet, then fill with the rest, up to `limit`."""
-    first: list[Item] = []
-    rest: list[Item] = []
-    seen_sources: set[str] = set()
-    for item in items:
-        (rest if item.source in seen_sources else first).append(item)
-        seen_sources.add(item.source)
-    return (first + rest)[:limit]
 
 
 def balance(items: list[Item], limit: int) -> list[Item]:
@@ -43,7 +34,15 @@ def balance(items: list[Item], limit: int) -> list[Item]:
     return out
 
 
-def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False) -> list[Article]:
+def outlet_names(settings: Settings) -> list[str]:
+    """Names of the news outlets we take headlines from, which articles must never mention."""
+    official = {s.name for s in settings.research.web}
+    return sorted({f.name for f in settings.feeds} - official)
+
+
+def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, preview: bool = False,
+        bluesky: Bluesky | None = None) -> list[Article]:
+    """dry_run: only show the editor's picks. preview: research and write, but save nothing."""
     cfg = settings.pipeline
     state = State(settings.state_path)
     state.prune(cfg.state_retention_days)
@@ -52,44 +51,53 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False) -> li
     candidates = balance([i for i in items if not state.is_used(i.id)], cfg.max_candidates)
     log.info("%d recent items, %d new candidates", len(items), len(candidates))
     if not candidates:
-        state.save()
+        if not preview:
+            state.save()
         return []
 
     llm = llm or LLM(cfg.model, cfg.effort)
     recent = recent_titles(settings.content_dir, cfg.dedupe_window_days)
     stories = select_stories(llm, settings, candidates, recent, cfg.max_articles_per_run)
     log.info("Editor selected %d stories", len(stories))
-
+    for story in stories:
+        log.info("[%s] %s (%d headlines)", story.category, story.angle, len(story.items))
     if dry_run:
-        for story in stories:
-            log.info("[%s] %s — %s", story.category, story.angle, ", ".join(f"{i.source}: {i.title}" for i in story.items))
         return []
 
+    bluesky = bluesky or Bluesky(settings.research, cfg.bluesky_lookback_days)
     published: list[Article] = []
-    with make_client() as http:
-        for story in stories:
-            article = _produce(settings, llm, http, story)
-            # Mark items as used even when the writer skips them, so they are not retried forever.
-            state.mark_used(i.id for i in story.items)
-            if article:
-                path = save_article(settings.content_dir, article)
-                log.info("Published %s", path.relative_to(settings.root))
-                published.append(article)
+    for story in stories:
+        article = _produce(settings, llm, bluesky, story)
+        # Mark headlines as used even when the story is skipped, so it is not retried forever.
+        state.mark_used(i.id for i in story.items)
+        if not article:
+            continue
+        published.append(article)
+        if preview:
+            print(f"\n{'=' * 80}\n# {article.title}\n\n{article.dek}\n\n{article.body}\n\nFuentes:")
+            for s in article.sources:
+                print(f"- {s.name}: {s.title} <{s.url}>")
+        else:
+            path = save_article(settings.content_dir, article)
+            log.info("Published %s", path.relative_to(settings.root))
 
-    state.save()
+    if not preview:
+        state.save()
     return published
 
 
-def _produce(settings: Settings, llm: LLM, http, story: Story) -> Article | None:
-    cfg = settings.pipeline
-    story.items = pick_sources(story.items, cfg.max_sources_per_story)
-    texts = [source_text(http, item, cfg.source_text_chars) for item in story.items]
+def _produce(settings: Settings, llm: LLM, bluesky: Bluesky, story: Story) -> Article | None:
+    now = datetime.now(ZoneInfo(settings.timezone))
     try:
-        draft = write_article(llm, story, texts, settings.timezone)
+        dossier = research(llm, settings, story, bluesky, now)
+        if not dossier:
+            return None
+        log.info("Dossier for '%s': %d sources\n%s", story.angle, len(dossier.sources), dossier.text)
+        draft = write_article(llm, story, dossier, now, outlet_names(settings))
     except FATAL_ERRORS:
         raise
     except anthropic.APIError as exc:
-        log.error("Claude API error while writing '%s': %s", story.angle, exc)
+        log.error("Claude API error on '%s': %s", story.angle, exc)
         return None
     if not draft:
         return None
@@ -102,6 +110,6 @@ def _produce(settings: Settings, llm: LLM, http, story: Story) -> Article | None
         slug=make_slug(draft.title),
         tags=draft.tags,
         location=draft.location,
-        sources=[Source(name=i.source, title=i.title, url=i.link) for i in story.items],
+        sources=draft.sources,
         model=llm.model,
     )

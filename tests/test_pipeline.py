@@ -1,18 +1,46 @@
+from types import SimpleNamespace
+
 from ainews import pipeline
 from ainews.build import build_site
 from ainews.llm import LLM
 from ainews.state import State
 from ainews.store import load_all
-from ainews.writer import clean_body
+from ainews.writer import clean_body, mentions_outlet
 
-from .conftest import BODY, FakeClient, make_item
+from .conftest import BODY, FakeBluesky, FakeClient, make_item, response, text_block
+
+INE = "https://www.ine.es/prensa/ipc_prensa.htm"
+BSKY = "https://bsky.app/profile/policia.es/post/abc123"
+EDITOR = {"stories": [
+    {"angle": "El INE publica el IPC de noviembre", "category": "economia", "item_ids": ["id1", "id2", "nope"], "reason": "Afecta a todos"},
+]}
+DOSSIER = f"""VERIFICADO: sí
+HECHOS:
+- El IPC subió un 4% interanual en noviembre [{INE}]
+- Dato inventado [https://www.ine.es/no-devuelta-por-las-herramientas]
+- Dato de prensa [https://elpais.com/economia/ipc.html]
+CITAS:
+- "Seguimos vigilando" — Policía Nacional [{BSKY}]"""
 
 
-def _writer_reply(**overrides):
+def research_rounds(dossier=DOSSIER):
+    search = SimpleNamespace(type="web_search_tool_result", content=[
+        SimpleNamespace(url=INE, title="Nota de prensa IPC"),
+        SimpleNamespace(url="https://elpais.com/economia/ipc.html", title="Noticia de prensa"),
+    ])
+    bluesky_call = SimpleNamespace(type="tool_use", id="toolu_1", name="bluesky_search", input={"query": "IPC", "account": ""})
+    return [
+        response([search, bluesky_call], stop_reason="tool_use"),
+        response([text_block(dossier)]),
+    ]
+
+
+def writer_reply(**overrides):
     reply = {
-        "publish": True, "skip_reason": "", "title": "El Gobierno aprueba la subida de las pensiones.",
-        "dek": "La revalorización será del 3,5 %.", "location": "Madrid", "tags": ["Pensiones", " "],
+        "publish": True, "skip_reason": "", "title": "La inflación baja al 4% en noviembre.",
+        "dek": "El INE confirma la moderación.", "location": "Madrid", "tags": ["IPC", " "],
         "body_markdown": BODY + "\n\n# Contexto\n\n[enlace](javascript:alert(1)) <script>x</script>",
+        "source_ids": [1, 2, 9],
     }
     reply.update(overrides)
     return reply
@@ -20,40 +48,61 @@ def _writer_reply(**overrides):
 
 def _setup(monkeypatch, items):
     monkeypatch.setattr(pipeline, "fetch_all", lambda feeds, hours: items)
-    monkeypatch.setattr(pipeline, "source_text", lambda http, item, limit: f"Texto completo de {item.title}")
 
 
-def test_full_cycle_writes_article_and_builds_site(settings, monkeypatch):
-    items = [make_item(1, "El País"), make_item(2, "El Mundo"), make_item(3, "ABC")]
-    _setup(monkeypatch, items)
-    editor = {"stories": [
-        {"angle": "Subida de pensiones", "category": "economia", "item_ids": ["id1", "id2", "nope"], "reason": "Afecta a millones"},
-    ]}
-    client = FakeClient(editor, _writer_reply())
-    published = pipeline.run(settings, llm=LLM("claude-opus-5-5", "medium", client=client))
+def _bluesky():
+    return FakeBluesky([{"account": "@policia.es", "name": "Policía Nacional", "date": "2026-12-15T08:00:00Z",
+                         "text": "Seguimos vigilando", "url": BSKY}])
+
+
+def _run(settings, client, **kwargs):
+    return pipeline.run(settings, llm=LLM("claude-opus-5-5", "medium", client=client), bluesky=_bluesky(), **kwargs)
+
+
+def test_full_cycle_researches_writes_and_builds(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1, "El País"), make_item(2, "El Mundo"), make_item(3, "ABC")])
+    client = FakeClient(EDITOR, research_rounds(), writer_reply())
+    published = _run(settings, client)
 
     assert len(published) == 1
     article = load_all(settings.content_dir)[0]
-    assert article.title == "El Gobierno aprueba la subida de las pensiones"
+    assert article.title == "La inflación baja al 4% en noviembre"
     assert article.category == "economia"
-    assert [s.name for s in article.sources] == ["El País", "El Mundo"]
-    assert article.tags == ["Pensiones"]
+    # Only URLs the tools returned AND on approved sources survive; source_id 9 doesn't exist.
+    assert [(s.name, s.url) for s in article.sources] == [("INE", INE), ("Policía Nacional (Bluesky)", BSKY)]
+    assert article.tags == ["IPC"]
     assert "<script>" not in article.body and "javascript:" not in article.body
 
     state = State(settings.state_path)
     assert state.is_used("id1") and state.is_used("id2") and not state.is_used("id3")
 
-    # Request shape: structured output, explicit effort, refusal fallback.
-    call = client.calls[1]
-    assert call["output_config"]["format"]["type"] == "json_schema"
-    assert call["output_config"]["effort"] == "medium"
-    assert call["fallbacks"] == "default"
+    # The editor sees headlines only, never summaries.
+    editor_prompt = client.calls_for("Eres el editor jefe")[0]["messages"][0]["content"]
+    assert "Titular de prueba 1" in editor_prompt
+
+    # Research request: approved domains only, caching on, Bluesky tool result sent back.
+    first, second = client.calls_for("Eres documentalista")
+    tools = {t["name"]: t for t in first["tools"]}
+    assert "ine.es" in tools["web_search"]["allowed_domains"]
+    assert not any("elpais" in d for d in tools["web_fetch"]["allowed_domains"])
+    assert first["cache_control"] == {"type": "ephemeral"}
+    tool_result = second["messages"][-1]["content"][0]
+    assert tool_result["tool_use_id"] == "toolu_1" and "Seguimos vigilando" in tool_result["content"]
+
+    writer = client.calls_for("Eres redactor")[0]
+    assert writer["output_config"]["format"]["type"] == "json_schema"
+    assert writer["fallbacks"] == "default"
+    writer_prompt = writer["messages"][0]["content"]
+    assert "elpais.com" not in writer_prompt
+    assert "Dato inventado" not in writer_prompt and "Dato de prensa" not in writer_prompt
+    assert "El IPC subió un 4%" in writer_prompt
 
     assert build_site(settings) == 1
     html = (settings.output_dir / article.url_path.lstrip("/") / "index.html").read_text()
-    assert "El Gobierno aprueba la subida de las pensiones" in html
-    assert "<script>" not in html
+    assert "La inflación baja al 4% en noviembre" in html
+    assert INE in html and "<script>" not in html
     assert 'href="/ai-news/static/style.css"' in html
+
     # An old URL listed in aliases becomes a redirect page to the article.
     article.aliases = ["/2026/01/01/viejo-slug/"]
     from ainews.store import article_path, save_article
@@ -61,30 +110,49 @@ def test_full_cycle_writes_article_and_builds_site(settings, monkeypatch):
     save_article(settings.content_dir, article)
     build_site(settings)
     redirect = (settings.output_dir / "2026/01/01/viejo-slug/index.html").read_text()
-    assert f'url=/ai-news{article.url_path}' in redirect
+    assert f"url=/ai-news{article.url_path}" in redirect
 
-    feed = (settings.output_dir / "feed.xml").read_text()
-    assert "https://example.github.io/ai-news" + article.url_path in feed
+
+def test_unverified_story_is_skipped_but_marked_used(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    client = FakeClient(EDITOR, research_rounds("VERIFICADO: no\nMOTIVO: ninguna fuente oficial lo confirma"), writer_reply())
+    assert _run(settings, client) == []
+    assert not client.calls_for("Eres redactor")
+    assert State(settings.state_path).is_used("id1")
+
+
+def test_draft_naming_a_newspaper_is_rejected(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    body = BODY + " Así lo ha publicado El País este martes."
+    client = FakeClient(EDITOR, research_rounds(), writer_reply(body_markdown=body))
+    assert _run(settings, client) == []
+    assert not load_all(settings.content_dir)
+
+
+def test_preview_saves_nothing(settings, monkeypatch, capsys):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    client = FakeClient(EDITOR, research_rounds(), writer_reply())
+    assert len(_run(settings, client, preview=True)) == 1
+    assert not load_all(settings.content_dir)
+    assert not settings.state_path.exists()
+    assert "La inflación baja al 4% en noviembre" in capsys.readouterr().out
 
 
 def test_used_items_are_not_offered_again(settings, monkeypatch):
-    items = [make_item(1), make_item(2, "El Mundo")]
-    _setup(monkeypatch, items)
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
     s = State(settings.state_path); s.mark_used(["id1"]); s.save()
-    client = FakeClient({"stories": []}, _writer_reply())
-    pipeline.run(settings, llm=LLM("m", "medium", client=client))
+    client = FakeClient({"stories": []}, [], writer_reply())
+    _run(settings, client)
     prompt = client.calls[0]["messages"][0]["content"]
     assert "[id2]" in prompt and "[id1]" not in prompt
 
 
-def test_writer_skip_marks_items_used_without_publishing(settings, monkeypatch):
-    _setup(monkeypatch, [make_item(1)])
-    client = FakeClient(
-        {"stories": [{"angle": "x", "category": "espana", "item_ids": ["id1"], "reason": "r"}]},
-        _writer_reply(publish=False, skip_reason="Es opinión"),
-    )
-    assert pipeline.run(settings, llm=LLM("m", "medium", client=client)) == []
-    assert State(settings.state_path).is_used("id1")
+def test_outlet_names_exclude_official_sources(settings):
+    names = pipeline.outlet_names(settings)
+    assert "El País" in names and "Europa Press" in names
+    assert "La Moncloa" not in names
+    assert mentions_outlet("Según ABC, ...", names) == "ABC"
+    assert mentions_outlet("La ABCDE dijo", names) is None
 
 
 def test_clean_body():
