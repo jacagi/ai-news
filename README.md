@@ -23,7 +23,7 @@ Every article page states that it was written by AI without human review and lis
 
 1. Add a repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
 2. Enable Pages with **Source: GitHub Actions** (Settings → Pages).
-3. Merge to `main`. The `Newsroom` workflow runs every two hours; run it by hand from the Actions tab to publish the first articles straight away (you can set how many).
+3. Merge to `master`. The `Newsroom` workflow runs every two hours; run it by hand from the Actions tab to publish the first articles straight away (you can set how many).
 
 Scheduled workflows only run on the default branch, and GitHub pauses them after 60 days without repository activity (the bot's own commits count as activity).
 

@@ -9,7 +9,7 @@ on:
         description: "Maximum articles to write in this run (blank = config default)"
         required: false
   push:
-    branches: [main]         # rebuild the site (without writing articles) on code changes
+    branches: [master]       # rebuild the site (without writing articles) on code changes
 
 permissions:
   contents: write
