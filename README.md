@@ -60,7 +60,7 @@ python -m pytest -q
 
 ## Cost
 
-Most of the cost is research: searches ($10 per 1,000) and the search results and official pages read into the context, which are written to the prompt cache and re-read on each round. An unverifiable story costs about as much as a published one, so the researcher is told to give up after two or three fruitless searches. Measured on preview runs of 2 stories (1 published): about $1.50-2 before the research budget, $0.93 after it, and $0.52 with research on Sonnet. At up to 4 stories every 2 hours that is very roughly $10-15 a day.
+Most of the cost is research: searches ($10 per 1,000) and the search results and official pages read into the context, which are written to the prompt cache and re-read on each round. An unverifiable story costs about as much as a published one, so the researcher is told to give up after two or three fruitless searches. Measured on preview runs of 2 stories (1 published): about $1.50-2 before the research budget, $0.93 after it, and $0.52 with research on Sonnet. With the defaults (up to 2 stories every 3 hours, 8 runs a day) that is roughly $4-5 a day.
 
 Every Claude call logs its input, cache-write, cache-read and output tokens, searches, fetches and an estimated cost; each story logs its research total and each run logs `estimated cost $X`. The estimate uses the prices in `ainews/llm.py` and covers tokens and searches only. Your Console usage page is the real bill.
 

@@ -33,7 +33,7 @@ pipeline:
   # verified and rejected the same stories with accurate dossiers. Empty = same as model/effort.
   research_model: claude-sonnet-5-5   # override with AINEWS_RESEARCH_MODEL
   research_effort: high               # override with AINEWS_RESEARCH_EFFORT
-  max_articles_per_run: 4         # override with AINEWS_MAX_ARTICLES
+  max_articles_per_run: 2         # stories researched per run; override with AINEWS_MAX_ARTICLES
   candidate_max_age_hours: 12     # only consider feed items newer than this
   max_candidates: 250             # headlines sent to the editor per run
   dedupe_window_days: 3           # recently published titles shown to the editor
