@@ -1,0 +1,9 @@
+{% macro card(a, size='normal', show_dek=True) %}
+<article class="card card-{{ size }}">
+  <a class="kicker" href="{{ url('/seccion/' ~ a.category ~ '/') }}">{{ category_name(a.category) }}</a>
+  <h{{ 2 if size == 'lead' else 3 }} class="card-title"><a href="{{ url(a.url_path) }}">{{ a.title }}</a></h{{ 2 if size == 'lead' else 3 }}>
+  {% if show_dek and a.dek %}<p class="dek">{{ a.dek }}</p>{% endif %}
+  {% if size == 'lead' %}<p class="excerpt">{{ a | excerpt }}</p>{% endif %}
+  <p class="meta"><time datetime="{{ a.date.isoformat() }}">{{ a.date | date_es }} · {{ a.date | time_es }}</time>{% if a.location %} · {{ a.location }}{% endif %}</p>
+</article>
+{% endmacro %}

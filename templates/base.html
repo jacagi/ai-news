@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ site.title }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ site.tagline }}{% endblock %}">
+  <link rel="stylesheet" href="{{ url('/static/style.css') }}">
+  <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="{{ url('/feed.xml') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b3261e'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Georgia,serif' font-weight='700'>AI</text></svg>">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-top">
+      <span class="today">{{ now | date_es(weekday=True) | capitalize }}</span>
+      <a class="feed-link" href="{{ url('/feed.xml') }}">RSS</a>
+    </div>
+    <div class="wrap">
+      <a class="brand" href="{{ url('/') }}">{{ site.title }}</a>
+      <p class="tagline">{{ site.tagline }}</p>
+    </div>
+    <nav class="sections" aria-label="Secciones">
+      <div class="wrap">
+        <a href="{{ url('/ultimas/') }}"{% if active == 'ultimas' %} aria-current="page"{% endif %}>Últimas</a>
+        {% for cat in site.categories %}
+        <a href="{{ url('/seccion/' ~ cat.slug ~ '/') }}"{% if active == cat.slug %} aria-current="page"{% endif %}>{{ cat.name }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>{{ site.title }}</strong> es un medio automatizado: los artículos se redactan con inteligencia artificial a partir de noticias publicadas por medios españoles, que se citan y enlazan en cada pieza.</p>
+      <p><a href="{{ url('/acerca/') }}">Cómo funciona</a> · <a href="{{ url('/feed.xml') }}">RSS</a> · <a href="{{ url('/sitemap.xml') }}">Mapa del sitio</a></p>
+    </div>
+  </footer>
+</body>
+</html>

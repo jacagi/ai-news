@@ -1,0 +1,38 @@
+# Site identity and editorial settings. Everything here can be changed without touching code.
+title: "AI News España"
+tagline: "La actualidad de España, redactada por inteligencia artificial a partir de medios contrastados"
+language: es
+locale: es_ES
+timezone: Europe/Madrid
+
+# Public URL of the site. The GitHub Actions workflow overrides this with the
+# Pages URL (or set the AINEWS_BASE_URL environment variable when hosting elsewhere).
+base_url: "http://localhost:8000"
+
+# Sections shown in the navigation. The editor model can only use these slugs.
+categories:
+  - slug: espana
+    name: España
+  - slug: economia
+    name: Economía
+  - slug: sociedad
+    name: Sociedad
+  - slug: internacional
+    name: Internacional
+  - slug: cultura
+    name: Cultura
+  - slug: deportes
+    name: Deportes
+  - slug: ciencia-tecnologia
+    name: Ciencia y Tecnología
+
+pipeline:
+  model: claude-opus-5-5          # override with AINEWS_MODEL
+  effort: medium                  # low | medium | high | xhigh | max
+  max_articles_per_run: 4         # override with AINEWS_MAX_ARTICLES
+  candidate_max_age_hours: 12     # only consider feed items newer than this
+  max_candidates: 250             # headlines sent to the editor per run
+  max_sources_per_story: 4        # source pages fetched for each article
+  source_text_chars: 6000         # characters of each source page given to the writer
+  dedupe_window_days: 3           # recently published titles shown to the editor
+  state_retention_days: 14
