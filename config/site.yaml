@@ -35,7 +35,7 @@ pipeline:
   dedupe_window_days: 3           # recently published titles shown to the editor
   state_retention_days: 14
   # Research (sources are listed in config/research.yaml)
-  max_searches_per_story: 5       # web searches per story ($10 per 1,000 searches)
+  max_searches_per_story: 5       # search budget per story, told to the researcher ($10 per 1,000 searches)
   max_fetches_per_story: 6        # official pages read in full per story
   max_research_turns: 8           # research rounds before giving up on a story
   fetch_max_tokens: 6000          # cap on the text kept from each fetched page

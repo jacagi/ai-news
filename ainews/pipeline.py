@@ -83,6 +83,7 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
 
     if not preview:
         state.save()
+    log.info("Run: %d of %d stories published, estimated cost $%.2f", len(published), len(stories), llm.cost)
     return published
 
 

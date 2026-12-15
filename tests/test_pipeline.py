@@ -2,7 +2,8 @@ from types import SimpleNamespace
 
 from ainews import pipeline
 from ainews.build import build_site
-from ainews.llm import LLM
+from ainews.llm import LLM, estimate_cost
+from ainews.researcher import WRAP_UP
 from ainews.state import State
 from ainews.store import load_all
 from ainews.writer import clean_body, mentions_outlet
@@ -23,14 +24,14 @@ CITAS:
 - "Seguimos vigilando" — Policía Nacional [{BSKY}]"""
 
 
-def research_rounds(dossier=DOSSIER):
+def research_rounds(dossier=DOSSIER, searches=0):
     search = SimpleNamespace(type="web_search_tool_result", content=[
         SimpleNamespace(url=INE, title="Nota de prensa IPC"),
         SimpleNamespace(url="https://elpais.com/economia/ipc.html", title="Noticia de prensa"),
     ])
     bluesky_call = SimpleNamespace(type="tool_use", id="toolu_1", name="bluesky_search", input={"query": "IPC", "account": ""})
     return [
-        response([search, bluesky_call], stop_reason="tool_use"),
+        response([search, bluesky_call], stop_reason="tool_use", searches=searches),
         response([text_block(dossier)]),
     ]
 
@@ -86,8 +87,13 @@ def test_full_cycle_researches_writes_and_builds(settings, monkeypatch):
     assert "ine.es" in tools["web_search"]["allowed_domains"]
     assert not any("elpais" in d for d in tools["web_fetch"]["allowed_domains"])
     assert first["cache_control"] == {"type": "ephemeral"}
+    # The static prefix (system + tools) has its own breakpoint, shared by every story in a run.
+    assert first["tools"][-1]["cache_control"] == {"type": "ephemeral"}
+    assert "como máximo 5 búsquedas" in first["messages"][0]["content"]
     tool_result = second["messages"][-1]["content"][0]
     assert tool_result["tool_use_id"] == "toolu_1" and "Seguimos vigilando" in tool_result["content"]
+    # Within budget: no wrap-up note.
+    assert len(second["messages"][-1]["content"]) == 1
 
     writer = client.calls_for("Eres redactor")[0]
     assert writer["output_config"]["format"]["type"] == "json_schema"
@@ -119,6 +125,24 @@ def test_unverified_story_is_skipped_but_marked_used(settings, monkeypatch):
     assert _run(settings, client) == []
     assert not client.calls_for("Eres redactor")
     assert State(settings.state_path).is_used("id1")
+
+
+def test_research_over_budget_is_asked_to_wrap_up(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    client = FakeClient(EDITOR, research_rounds(searches=7), writer_reply())
+    assert len(_run(settings, client)) == 1
+    second = client.calls_for("Eres documentalista")[1]
+    last = second["messages"][-1]["content"]
+    assert last[0]["type"] == "tool_result" and last[-1] == {"type": "text", "text": WRAP_UP}
+
+
+def test_cost_estimate():
+    usage = SimpleNamespace(input_tokens=1_000_000, cache_creation_input_tokens=1_000_000,
+                            cache_read_input_tokens=1_000_000, output_tokens=1_000_000,
+                            server_tool_use=SimpleNamespace(web_search_requests=100, web_fetch_requests=3))
+    assert estimate_cost("claude-opus-5-5", usage) == 4 + 5 + 0.2 + 20 + 1
+    assert estimate_cost("claude-sonnet-5-5", usage) == 2 + 2.5 + 0.1 + 10 + 1
+    assert estimate_cost("some-other-model", usage) is None
 
 
 def test_draft_naming_a_newspaper_is_rejected(settings, monkeypatch):

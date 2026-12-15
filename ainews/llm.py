@@ -22,11 +22,38 @@ FATAL_ERRORS = (
 )
 
 
+# USD per million tokens: base input, 5-minute cache write, cache read, output.
+# Source: platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-15).
+PRICES = {
+    "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
+    "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
+}
+SEARCH_PRICE = 10.00 / 1000  # web search, per search; web fetch costs tokens only
+
+
+def estimate_cost(model: str, usage) -> float | None:
+    """Estimated USD for one response, or None for a model without a known price."""
+    price = next((p for name, p in PRICES.items() if model.startswith(name)), None)
+    if price is None:
+        return None
+    base, write, read, out = price
+    server = getattr(usage, "server_tool_use", None)
+    searches = (getattr(server, "web_search_requests", 0) or 0) if server else 0
+    tokens = (
+        base * (usage.input_tokens or 0)
+        + write * (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        + read * (getattr(usage, "cache_read_input_tokens", 0) or 0)
+        + out * (usage.output_tokens or 0)
+    )
+    return tokens / 1_000_000 + searches * SEARCH_PRICE
+
+
 class LLM:
     def __init__(self, model: str, effort: str, client: Any | None = None):
         self.model = model
         self.effort = effort
         self.client = client or anthropic.Anthropic()
+        self.cost = 0.0  # estimated USD spent by this instance
 
     def create(self, *, output_format: dict | None = None, max_tokens: int = 16000, **kwargs):
         """One Messages request with the project's defaults; logs usage."""
@@ -43,15 +70,20 @@ class LLM:
         )
         usage = response.usage
         server = getattr(usage, "server_tool_use", None)
+        cost = estimate_cost(response.model, usage)
+        self.cost += cost or 0.0
         log.info(
-            "Claude %s: stop=%s in=%s cache_read=%s out=%s searches=%s fetches=%s request=%s",
+            "Claude %s: stop=%s in=%s cache_write=%s cache_read=%s out=%s searches=%s fetches=%s "
+            "cost=%s request=%s",
             response.model,
             response.stop_reason,
             usage.input_tokens,
+            getattr(usage, "cache_creation_input_tokens", None),
             getattr(usage, "cache_read_input_tokens", None),
             usage.output_tokens,
             getattr(server, "web_search_requests", 0) if server else 0,
             getattr(server, "web_fetch_requests", 0) if server else 0,
+            "?" if cost is None else f"${cost:.3f}",
             getattr(response, "_request_id", None),
         )
         return response
