@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from ainews import pipeline
 from ainews.build import build_site
 from ainews.llm import LLM, estimate_cost
-from ainews.researcher import WRAP_UP
+from ainews.researcher import WRAP_UP, clean_title
 from ainews.state import State
 from ainews.store import load_all
 from ainews.writer import clean_body, mentions_outlet
@@ -136,6 +136,28 @@ def test_research_over_budget_is_asked_to_wrap_up(settings, monkeypatch):
     assert last[0]["type"] == "tool_result" and last[-1] == {"type": "text", "text": WRAP_UP}
 
 
+def test_research_can_use_another_model(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    settings.pipeline.research_model = "claude-sonnet-5-5"
+    settings.pipeline.research_effort = "high"
+    client = FakeClient(EDITOR, research_rounds(), writer_reply())
+    assert len(_run(settings, client)) == 1
+    assert {c["model"] for c in client.calls_for("Eres documentalista")} == {"claude-sonnet-5-5"}
+    assert {c["output_config"]["effort"] for c in client.calls_for("Eres documentalista")} == {"high"}
+    assert client.calls_for("Eres redactor")[0]["model"] == "claude-opus-5-5"
+    assert client.calls_for("Eres el editor jefe")[0]["model"] == "claude-opus-5-5"
+
+
+def test_clean_title():
+    menu = "Nuevos canales para autónomos " + "Guía para solicitar cita previa " * 20
+    cleaned = clean_title(menu, "https://revista.seg-social.es/-/nuevos-canales")
+    assert len(cleaned) <= 141 and cleaned.endswith("…") and cleaned.startswith("Nuevos canales")
+    assert clean_title("MINISTERIO DE INCLUSIÓN, SEGURIDAD SOCIAL Y MIGRACIONES SECRETARÍA DE ESTADO DE",
+                       "https://participacion.inclusion.gob.es/downloadFile?blob=Texto.pdf") == "Documento PDF"
+    assert clean_title("  Nota de\n prensa  ", "https://www.ine.es/x") == "Nota de prensa"
+    assert clean_title("", "https://www.ine.es/x") == "Página oficial"
+
+
 def test_cost_estimate():
     usage = SimpleNamespace(input_tokens=1_000_000, cache_creation_input_tokens=1_000_000,
                             cache_read_input_tokens=1_000_000, output_tokens=1_000_000,
@@ -143,6 +165,11 @@ def test_cost_estimate():
     assert estimate_cost("claude-opus-5-5", usage) == 4 + 5 + 0.2 + 20 + 1
     assert estimate_cost("claude-sonnet-5-5", usage) == 2 + 2.5 + 0.1 + 10 + 1
     assert estimate_cost("some-other-model", usage) is None
+    # Haiku: short prompts at the low tier, long ones at the high tier.
+    short = SimpleNamespace(input_tokens=50_000, cache_creation_input_tokens=0, cache_read_input_tokens=0,
+                            output_tokens=1_000_000, server_tool_use=None)
+    assert abs(estimate_cost("claude-haiku-5-5", short) - (0.005 + 0.5)) < 1e-9
+    assert abs(estimate_cost("claude-haiku-5-5", usage) - (0.5 + 0.625 + 0.05 + 2.5 + 1)) < 1e-9
 
 
 def test_draft_naming_a_newspaper_is_rejected(settings, monkeypatch):

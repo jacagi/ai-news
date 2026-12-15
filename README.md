@@ -60,7 +60,7 @@ python -m pytest -q
 
 ## Cost
 
-Most of the cost is research: searches ($10 per 1,000) and the search results and official pages read into the context, which are written to the prompt cache and re-read on each round. An unverifiable story costs about as much as a published one, so the researcher is told to give up after two or three fruitless searches. The first preview run (2 stories, 1 published) cost roughly $1.50-2.
+Most of the cost is research: searches ($10 per 1,000) and the search results and official pages read into the context, which are written to the prompt cache and re-read on each round. An unverifiable story costs about as much as a published one, so the researcher is told to give up after two or three fruitless searches. Measured on preview runs of 2 stories (1 published): about $1.50-2 before the research budget, $0.93 after it, and $0.52 with research on Sonnet. At up to 4 stories every 2 hours that is very roughly $10-15 a day.
 
 Every Claude call logs its input, cache-write, cache-read and output tokens, searches, fetches and an estimated cost; each story logs its research total and each run logs `estimated cost $X`. The estimate uses the prices in `ainews/llm.py` and covers tokens and searches only. Your Console usage page is the real bill.
 
@@ -69,7 +69,8 @@ Settings that change the cost (`config/site.yaml`):
 - `max_articles_per_run` and the `cron` schedule: the number of stories researched per day.
 - `max_searches_per_story` / `max_fetches_per_story`: the budget the researcher is told about. Once it is spent (or one round is left) it is asked to deliver the dossier with what it has. The API's own `max_uses` is not a hard cap here, because searches the model runs from code (dynamic filtering) don't count toward it.
 - `fetch_max_tokens`: the most text kept from each official page.
-- `model` / `effort`: one model and one effort for every step.
+- `model` / `effort`: the editor and the writer (Opus 5.5, medium).
+- `research_model` / `research_effort`: the researcher (Sonnet 5.5, high). In a side-by-side preview on the same two stories, Sonnet research cost about half as much as Opus ($0.37 vs $0.76), rejected the same unconfirmed story and produced an accurate article. Haiku 5.5 was cheaper per call but ran out of output room on the story it should have published. The workflow's run form can override both per run.
 
 ## Moving off GitHub Pages later
 

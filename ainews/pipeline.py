@@ -65,9 +65,16 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
         return []
 
     bluesky = bluesky or Bluesky(settings.research, cfg.bluesky_lookback_days)
+    research_model = cfg.research_model or cfg.model
+    research_effort = cfg.research_effort or cfg.effort
+    if (research_model, research_effort) == (llm.model, llm.effort):
+        research_llm = llm
+    else:
+        research_llm = LLM(research_model, research_effort, client=llm.client)
+        log.info("Research on %s (effort %s), writing on %s", research_model, research_effort, llm.model)
     published: list[Article] = []
     for story in stories:
-        article = _produce(settings, llm, bluesky, story)
+        article = _produce(settings, llm, research_llm, bluesky, story)
         # Mark headlines as used even when the story is skipped, so it is not retried forever.
         state.mark_used(i.id for i in story.items)
         if not article:
@@ -83,14 +90,15 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
 
     if not preview:
         state.save()
-    log.info("Run: %d of %d stories published, estimated cost $%.2f", len(published), len(stories), llm.cost)
+    cost = llm.cost + (research_llm.cost if research_llm is not llm else 0.0)
+    log.info("Run: %d of %d stories published, estimated cost $%.2f", len(published), len(stories), cost)
     return published
 
 
-def _produce(settings: Settings, llm: LLM, bluesky: Bluesky, story: Story) -> Article | None:
+def _produce(settings: Settings, llm: LLM, research_llm: LLM, bluesky: Bluesky, story: Story) -> Article | None:
     now = datetime.now(ZoneInfo(settings.timezone))
     try:
-        dossier = research(llm, settings, story, bluesky, now)
+        dossier = research(research_llm, settings, story, bluesky, now)
         if not dossier:
             return None
         log.info("Dossier for '%s': %d sources\n%s", story.angle, len(dossier.sources), dossier.text)

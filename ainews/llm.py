@@ -27,6 +27,13 @@ FATAL_ERRORS = (
 PRICES = {
     "claude-opus-5-5": (4.00, 5.00, 0.20, 20.00),
     "claude-sonnet-5-5": (2.00, 2.50, 0.10, 10.00),
+    "claude-haiku-5-5": (0.10, 0.125, 0.01, 0.50),
+}
+# Models whose prices rise for long prompts: (threshold in tokens, prices above it).
+# The prompt counts input, cache writes and cache reads. A response that ran several
+# server-side tool rounds reports their tokens summed, so this tier test overestimates.
+LONG_PROMPT_PRICES = {
+    "claude-haiku-5-5": (100_000, (0.50, 0.625, 0.05, 2.50)),
 }
 SEARCH_PRICE = 10.00 / 1000  # web search, per search; web fetch costs tokens only
 
@@ -36,6 +43,11 @@ def estimate_cost(model: str, usage) -> float | None:
     price = next((p for name, p in PRICES.items() if model.startswith(name)), None)
     if price is None:
         return None
+    prompt = (usage.input_tokens or 0) + (getattr(usage, "cache_creation_input_tokens", 0) or 0) \
+        + (getattr(usage, "cache_read_input_tokens", 0) or 0)
+    long = next((t for name, t in LONG_PROMPT_PRICES.items() if model.startswith(name)), None)
+    if long and prompt > long[0]:
+        price = long[1]
     base, write, read, out = price
     server = getattr(usage, "server_tool_use", None)
     searches = (getattr(server, "web_search_requests", 0) or 0) if server else 0
