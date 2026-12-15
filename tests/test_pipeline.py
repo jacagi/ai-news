@@ -155,6 +155,11 @@ def test_cost_estimate():
     assert estimate_cost("claude-opus-5-5", usage) == 4 + 5 + 0.2 + 20 + 1
     assert estimate_cost("claude-sonnet-5-5", usage) == 2 + 2.5 + 0.1 + 10 + 1
     assert estimate_cost("some-other-model", usage) is None
+    # Haiku: short prompts at the low tier, long ones at the high tier.
+    short = SimpleNamespace(input_tokens=50_000, cache_creation_input_tokens=0, cache_read_input_tokens=0,
+                            output_tokens=1_000_000, server_tool_use=None)
+    assert abs(estimate_cost("claude-haiku-5-5", short) - (0.005 + 0.5)) < 1e-9
+    assert abs(estimate_cost("claude-haiku-5-5", usage) - (0.5 + 0.625 + 0.05 + 2.5 + 1)) < 1e-9
 
 
 def test_draft_naming_a_newspaper_is_rejected(settings, monkeypatch):
