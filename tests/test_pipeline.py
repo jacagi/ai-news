@@ -148,6 +148,42 @@ def test_research_can_use_another_model(settings, monkeypatch):
     assert client.calls_for("Eres el editor jefe")[0]["model"] == "claude-opus-5-5"
 
 
+def test_article_gets_photo_and_build_outputs_photo_and_card(settings, monkeypatch):
+    from .test_photos import finder
+
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    client = FakeClient(EDITOR, research_rounds(), writer_reply(photo_subject="Elma Saiz"))
+    llm = LLM("claude-opus-5-5", "medium", client=client)
+    pipeline.run(settings, llm=llm, bluesky=_bluesky(), photos=finder())
+
+    article = load_all(settings.content_dir)[0]
+    assert article.image["archive"] and article.image["credit"] == "Pool Moncloa / Wikimedia Commons"
+    assert (settings.images_dir / article.image["file"]).exists()
+    assert (settings.images_dir / article.image["thumb"]).exists()
+
+    build_site(settings)
+    html = (settings.output_dir / article.url_path.lstrip("/") / "index.html").read_text()
+    assert f'src="/ai-news/images/{article.image["file"]}"' in html
+    assert "Imagen de archivo. Elma Saiz" in html and "CC BY-SA 4.0" in html
+    card = f"/cards/{article.date:%Y/%m/%d}/{article.slug}.png"
+    assert f'property="og:image" content="https://example.github.io/ai-news{card}"' in html
+    assert (settings.output_dir / card.lstrip("/")).exists()
+    assert (settings.output_dir / "images" / article.image["thumb"]).exists()
+    index = (settings.output_dir / "index.html").read_text()
+    assert f'/ai-news/images/{article.image["file"]}' in index  # lead card uses the full-size photo
+
+
+def test_preview_finds_photo_without_downloading(settings, monkeypatch, capsys):
+    from .test_photos import finder
+
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    client = FakeClient(EDITOR, research_rounds(), writer_reply(photo_subject="Elma Saiz"))
+    pipeline.run(settings, llm=LLM("claude-opus-5-5", "medium", client=client), bluesky=_bluesky(),
+                 photos=finder(), preview=True)
+    assert "Foto: Elma Saiz | Pool Moncloa / Wikimedia Commons" in capsys.readouterr().out
+    assert not settings.images_dir.exists()
+
+
 def test_clean_title():
     menu = "Nuevos canales para autónomos " + "Guía para solicitar cita previa " * 20
     cleaned = clean_title(menu, "https://revista.seg-social.es/-/nuevos-canales")

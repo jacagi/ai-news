@@ -1,5 +1,11 @@
 {% macro card(a, size='normal', show_dek=True) %}
 <article class="card card-{{ size }}">
+  {% if a.image and size in ('lead', 'normal') %}
+  <a class="card-photo" href="{{ url(a.url_path) }}" tabindex="-1" aria-hidden="true">
+    <img src="{{ url('/images/' ~ (a.image.file if size == 'lead' else a.image.thumb)) }}" alt="" loading="lazy"
+         width="{{ a.image.width }}" height="{{ a.image.height }}">
+  </a>
+  {% endif %}
   <a class="kicker" href="{{ url('/seccion/' ~ a.category ~ '/') }}">{{ category_name(a.category) }}</a>
   <h{{ 2 if size == 'lead' else 3 }} class="card-title"><a href="{{ url(a.url_path) }}">{{ a.title }}</a></h{{ 2 if size == 'lead' else 3 }}>
   {% if show_dek and a.dek %}<p class="dek">{{ a.dek }}</p>{% endif %}

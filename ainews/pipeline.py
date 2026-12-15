@@ -13,6 +13,7 @@ from .config import Settings
 from .editor import Story, select_stories
 from .feeds import Item, fetch_all
 from .llm import FATAL_ERRORS, LLM
+from .photos import PhotoFinder
 from .researcher import research
 from .state import State
 from .store import Article, make_slug, recent_titles, save_article
@@ -41,7 +42,7 @@ def outlet_names(settings: Settings) -> list[str]:
 
 
 def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, preview: bool = False,
-        bluesky: Bluesky | None = None) -> list[Article]:
+        bluesky: Bluesky | None = None, photos: PhotoFinder | None = None) -> list[Article]:
     """dry_run: only show the editor's picks. preview: research and write, but save nothing."""
     cfg = settings.pipeline
     state = State(settings.state_path)
@@ -72,9 +73,11 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
     else:
         research_llm = LLM(research_model, research_effort, client=llm.client)
         log.info("Research on %s (effort %s), writing on %s", research_model, research_effort, llm.model)
+    if cfg.photos and photos is None:
+        photos = PhotoFinder(user_agent=f"AINewsBot/1.0 (+{settings.base_url}/acerca/)")
     published: list[Article] = []
     for story in stories:
-        article = _produce(settings, llm, research_llm, bluesky, story)
+        article = _produce(settings, llm, research_llm, bluesky, story, photos if cfg.photos else None, preview)
         # Mark headlines as used even when the story is skipped, so it is not retried forever.
         state.mark_used(i.id for i in story.items)
         if not article:
@@ -84,6 +87,8 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
             print(f"\n{'=' * 80}\n# {article.title}\n\n{article.dek}\n\n{article.body}\n\nFuentes:")
             for s in article.sources:
                 print(f"- {s.name}: {s.title} <{s.url}>")
+            if article.image:
+                print(f"Foto: {article.image['caption']} | {article.image['credit']} <{article.image['image_url']}>")
         else:
             path = save_article(settings.content_dir, article)
             log.info("Published %s", path.relative_to(settings.root))
@@ -95,7 +100,8 @@ def run(settings: Settings, llm: LLM | None = None, dry_run: bool = False, previ
     return published
 
 
-def _produce(settings: Settings, llm: LLM, research_llm: LLM, bluesky: Bluesky, story: Story) -> Article | None:
+def _produce(settings: Settings, llm: LLM, research_llm: LLM, bluesky: Bluesky, story: Story,
+             photos: PhotoFinder | None = None, preview: bool = False) -> Article | None:
     now = datetime.now(ZoneInfo(settings.timezone))
     try:
         dossier = research(research_llm, settings, story, bluesky, now)
@@ -110,7 +116,7 @@ def _produce(settings: Settings, llm: LLM, research_llm: LLM, bluesky: Bluesky, 
         return None
     if not draft:
         return None
-    return Article(
+    article = Article(
         title=draft.title,
         dek=draft.dek,
         body=draft.body,
@@ -122,3 +128,11 @@ def _produce(settings: Settings, llm: LLM, research_llm: LLM, bluesky: Bluesky, 
         sources=draft.sources,
         model=llm.model,
     )
+    if photos:
+        # Sources the article cites first, then the rest of the dossier's.
+        urls = [s.url for s in draft.sources] + [s.url for s in dossier.sources if s not in draft.sources]
+        photo = photos.find(urls, draft.photo_subject)
+        if photo and (preview or photos.download(photo, settings.images_dir, f"{article.date:%Y/%m}")):
+            article.image = photo.to_dict()
+            log.info("Photo for '%s': %s (%s)", article.title, photo.image_url, photo.credit)
+    return article

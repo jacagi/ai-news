@@ -12,6 +12,11 @@
   <meta property="og:locale" content="{{ site.locale }}">
   <meta property="article:published_time" content="{{ article.date.isoformat() }}">
   <meta property="article:section" content="{{ category_name(article.category) }}">
+  <meta property="og:image" content="{{ abs_url(card_path(article)) }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ article.title }}">
+  <meta name="twitter:card" content="summary_large_image">
 {% endblock %}
 {% block content %}
 <article class="story">
@@ -26,6 +31,19 @@
       · {{ article | reading_time }} min de lectura
     </p>
   </header>
+
+  {% if article.image %}
+  {% set img = article.image %}
+  <figure class="story-photo">
+    <img src="{{ url('/images/' ~ img.file) }}" width="{{ img.width }}" height="{{ img.height }}" alt="{{ img.caption }}">
+    <figcaption>
+      {% if img.archive %}Imagen de archivo. {% endif %}{{ img.caption }}
+      <span class="photo-credit">Foto: <a href="{{ img.page_url }}" rel="nofollow noopener" target="_blank">{{ img.credit }}</a>
+        · {% if img.license_url %}<a href="{{ img.license_url }}" rel="nofollow noopener" target="_blank">{{ img.license }}</a>{% else %}{{ img.license }}{% endif %}
+        · consultado el {{ article.date | date_es }}</span>
+    </figcaption>
+  </figure>
+  {% endif %}
 
   <div class="story-body">
     {{ article.body | markdown | safe }}

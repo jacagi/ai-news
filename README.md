@@ -16,7 +16,8 @@ RSS headlines ──► Editor (Claude) ──► stories ──► Researcher (
 2. **Edit** (`ainews/editor.py`): one Claude call groups headlines about the same event and picks up to N stories that official sources can confirm. It drops exclusives, interviews, leaks, opinion and routine pieces, and stories published in the last few days.
 3. **Research** (`ainews/researcher.py`): for each story Claude uses web search and page fetch restricted to the domains in `config/research.yaml`, plus a Bluesky search limited to approved accounts (`ainews/bluesky.py`). It returns a dossier of facts and literal quotes, each with its URL, or "not verified", in which case the story is dropped. Only URLs that the tools actually returned from approved sources are kept; claims without one are removed.
 4. **Write** (`ainews/writer.py`): Claude writes an original article only from the dossier, attributing facts to the official source and statements to whoever made them. Drafts that name a news outlet are rejected.
-5. **Store and build** (`ainews/store.py`, `ainews/build.py`): articles are saved as Markdown with YAML front matter under `content/articles/YYYY/MM/`, and Jinja2 templates render the front page, sections, articles, an RSS feed, a sitemap and an "about" page into `_site/`.
+5. **Photo** (`ainews/photos.py`): the article gets a real, credited photo when a properly licensed one exists, and no photo otherwise. Images are never generated. First choice: a photo signed "Pool Moncloa" on a La Moncloa page the article cites (La Moncloa's legal notice allows reuse with the source cited and says Pool Moncloa images are freely available; agency photos are skipped). Second choice: the lead image of the Spanish Wikipedia article on the story's main subject (the writer names it), only under a free Wikimedia Commons licence (public domain, CC0, CC BY, CC BY-SA), labelled as an archive image. Photos are stored as WebP (1200 px plus a 600 px thumbnail, roughly 15-60 KB each) under `content/images/YYYY/MM/`. Turn this off with `photos: false` in `config/site.yaml`.
+6. **Store and build** (`ainews/store.py`, `ainews/build.py`, `ainews/cards.py`): articles are saved as Markdown with YAML front matter under `content/articles/YYYY/MM/`, and Jinja2 templates render the front page, sections, articles, an RSS feed, a sitemap and an "about" page into `_site/`. The build also draws a 1200×630 headline card for every article (`ainews/cards.py`, font Source Serif 4 under the SIL Open Font License in `assets/fonts/`), used as its preview image when the link is shared. Cards are generated at build time and never committed.
 
 Every article page states that it was written by AI without human review and links the public sources it used.
 
@@ -24,7 +25,7 @@ Every article page states that it was written by AI without human review and lin
 
 1. Add a repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
 2. Enable Pages with **Source: GitHub Actions** (Settings → Pages).
-3. Merge to `master`. The `Newsroom` workflow runs every two hours. Run it by hand from the Actions tab to publish straight away (you can set how many articles), or tick **preview** to research and write without publishing: the articles and research dossiers appear in the job log.
+3. Merge to `master`. The `Newsroom` workflow runs every three hours. Run it by hand from the Actions tab to publish straight away (you can set how many articles), or tick **preview** to research and write without publishing: the articles and research dossiers appear in the job log.
 
 Scheduled workflows only run on the default branch, and GitHub pauses them after 60 days without repository activity (the bot's own commits count as activity).
 
