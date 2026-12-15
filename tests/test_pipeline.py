@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from ainews import pipeline
 from ainews.build import build_site
 from ainews.llm import LLM, estimate_cost
-from ainews.researcher import WRAP_UP
+from ainews.researcher import WRAP_UP, clean_title
 from ainews.state import State
 from ainews.store import load_all
 from ainews.writer import clean_body, mentions_outlet
@@ -146,6 +146,16 @@ def test_research_can_use_another_model(settings, monkeypatch):
     assert {c["output_config"]["effort"] for c in client.calls_for("Eres documentalista")} == {"high"}
     assert client.calls_for("Eres redactor")[0]["model"] == "claude-opus-5-5"
     assert client.calls_for("Eres el editor jefe")[0]["model"] == "claude-opus-5-5"
+
+
+def test_clean_title():
+    menu = "Nuevos canales para autónomos " + "Guía para solicitar cita previa " * 20
+    cleaned = clean_title(menu, "https://revista.seg-social.es/-/nuevos-canales")
+    assert len(cleaned) <= 141 and cleaned.endswith("…") and cleaned.startswith("Nuevos canales")
+    assert clean_title("MINISTERIO DE INCLUSIÓN, SEGURIDAD SOCIAL Y MIGRACIONES SECRETARÍA DE ESTADO DE",
+                       "https://participacion.inclusion.gob.es/downloadFile?blob=Texto.pdf") == "Documento PDF"
+    assert clean_title("  Nota de\n prensa  ", "https://www.ine.es/x") == "Nota de prensa"
+    assert clean_title("", "https://www.ine.es/x") == "Página oficial"
 
 
 def test_cost_estimate():

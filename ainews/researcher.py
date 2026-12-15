@@ -94,6 +94,25 @@ class Dossier:
     sources: list[Source]
 
 
+TITLE_MAX = 140
+RESEARCH_MAX_TOKENS = 32000
+
+
+def clean_title(title: str | None, url: str) -> str:
+    """A readable link text: one line, at most TITLE_MAX characters.
+
+    Pages sometimes report their whole menu as the title, and PDFs a cut-off letterhead in capitals.
+    """
+    title = " ".join((title or "").split())
+    if len(title) > 30 and title.upper() == title:  # letterhead, not a title
+        title = ""
+    if len(title) > TITLE_MAX:
+        title = title[:TITLE_MAX].rsplit(" ", 1)[0].rstrip(" ,;:-–") + "…"
+    if not title:
+        title = "Documento PDF" if ".pdf" in url.lower() else "Página oficial"
+    return title
+
+
 def normalize_url(url: str) -> str:
     return url.strip().rstrip(".,;:").split("#", 1)[0].rstrip("/")
 
@@ -104,6 +123,7 @@ class SourceLog:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.by_url: dict[str, Source] = {}
+        self.titled: set[str] = set()  # URLs whose title came from the tool, not a fallback
 
     def add(self, url: str, title: str | None, publisher: str | None = None) -> None:
         if not url:
@@ -114,9 +134,11 @@ class SourceLog:
             if source is None:  # not an approved domain: never accept it as a source
                 return
             publisher = source.name
-        current = self.by_url.get(key)
-        if current is None or (title and not current.title):
-            self.by_url[key] = Source(name=publisher, title=(title or "").strip(), url=url.strip())
+        has_title = bool(title and title.strip())
+        if key not in self.by_url or (has_title and key not in self.titled):
+            self.by_url[key] = Source(name=publisher, title=clean_title(title, url), url=url.strip())
+            if has_title:
+                self.titled.add(key)
 
     def collect(self, content) -> None:
         """Record URLs from web search and web fetch result blocks."""
@@ -228,6 +250,8 @@ def research(llm: LLM, settings: Settings, story: Story, bluesky: Bluesky, now: 
             "tools": tools,
             # Each round re-sends the growing conversation: cache it so earlier rounds are cheap.
             "cache_control": {"type": "ephemeral"},
+            # Room for long dossiers: a truncated answer is discarded along with all the research behind it.
+            "max_tokens": RESEARCH_MAX_TOKENS,
         }
         if container:
             kwargs["container"] = container
