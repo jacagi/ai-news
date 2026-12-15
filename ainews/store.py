@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -29,14 +30,33 @@ class Article:
     location: str = ""
     sources: list[Source] = field(default_factory=list)
     model: str = ""
+    aliases: list[str] = field(default_factory=list)  # old URL paths that should redirect here
 
     @property
     def url_path(self) -> str:
         return f"/{self.date:%Y/%m/%d}/{self.slug}/"
 
 
+SLUG_MAX_LENGTH = 80
+
+# Spanish function words dropped from URLs so they carry the meaningful words of the headline.
+SLUG_STOPWORDS = frozenset(
+    "a al ante con contra de del desde e el en entre la las lo los o para por que se sin sobre su sus tras u un una unas unos y".split()
+)
+
+
 def make_slug(title: str) -> str:
-    return slugify(title, max_length=80, word_boundary=True) or "noticia"
+    """Build a URL slug from the whole headline: no function words, never cut mid-word."""
+    title = re.sub(r"(\d)[.,](\d)", r"\1-\2", title)  # 3,5% -> 3-5, not 35
+    words = slugify(title).split("-")
+    words = [w for w in words if w and w not in SLUG_STOPWORDS] or [w for w in words if w]
+    slug = ""
+    for word in words:
+        candidate = f"{slug}-{word}" if slug else word
+        if len(candidate) > SLUG_MAX_LENGTH:
+            break
+        slug = candidate
+    return slug or (words[0][:SLUG_MAX_LENGTH] if words else "noticia")
 
 
 def article_path(content_dir: Path, article: Article) -> Path:
@@ -63,6 +83,8 @@ def save_article(content_dir: Path, article: Article) -> Path:
         "model": article.model,
         "sources": [s.__dict__ for s in article.sources],
     }
+    if article.aliases:
+        meta["aliases"] = article.aliases
     front = yaml.safe_dump(meta, allow_unicode=True, sort_keys=False, width=1000)
     path.write_text(f"---\n{front}---\n\n{article.body.strip()}\n", encoding="utf-8")
     return path
@@ -83,6 +105,7 @@ def load_article(path: Path) -> Article:
         location=meta.get("location") or "",
         sources=[Source(**s) for s in meta.get("sources") or []],
         model=meta.get("model", ""),
+        aliases=meta.get("aliases") or [],
     )
 
 

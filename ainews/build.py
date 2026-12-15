@@ -114,6 +114,8 @@ class SiteBuilder:
             related = [a for a in by_cat.get(article.category, []) if a is not article][:4]
             self.write(article.url_path, "article.html", article=article, related=related, now=now,
                        active=article.category)
+            for alias in article.aliases:
+                self.write(alias, "redirect.html", target=article.url_path)
 
         self.write("/acerca/", "about.html", now=now, active="acerca")
         self.write("/404.html", "404.html", now=now, active=None)
