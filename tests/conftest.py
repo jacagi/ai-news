@@ -16,12 +16,14 @@ def text_block(text):
     return SimpleNamespace(type="text", text=text)
 
 
-def response(content, stop_reason="end_turn", model="claude-opus-5-5"):
+def response(content, stop_reason="end_turn", model="claude-opus-5-5", searches=0, fetches=0):
+    server = SimpleNamespace(web_search_requests=searches, web_fetch_requests=fetches) if searches or fetches else None
     return SimpleNamespace(
         model=model,
         stop_reason=stop_reason,
         container=None,
-        usage=SimpleNamespace(input_tokens=100, output_tokens=50, cache_read_input_tokens=0, server_tool_use=None),
+        usage=SimpleNamespace(input_tokens=100, output_tokens=50, cache_creation_input_tokens=0,
+                              cache_read_input_tokens=0, server_tool_use=server),
         content=content,
     )
 

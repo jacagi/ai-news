@@ -35,6 +35,7 @@ Método:
 2. Abre con web_fetch las páginas clave para leer los detalles: no te quedes en el resultado de búsqueda.
 3. Si aporta algo, busca declaraciones o reacciones oficiales, también en Bluesky.
 4. Para cuando tengas lo esencial. No hace falta agotar las búsquedas.
+5. Si tras dos o tres búsquedas ninguna fuente aprobada confirma el hecho central, no insistas: responde "VERIFICADO: no".
 
 Reglas:
 - Anota solo lo que esté en las fuentes que has consultado, con su URL exacta.
@@ -75,7 +76,14 @@ BLUESKY_TOOL = {
         "required": ["query", "account"],
         "additionalProperties": False,
     },
+    # Last tool definition: caches the static prefix (system + tools) so every story in a run reuses it.
+    "cache_control": {"type": "ephemeral"},
 }
+
+WRAP_UP = (
+    "Se ha agotado el presupuesto de búsquedas o de rondas. No uses más herramientas: "
+    "entrega ya tu respuesta final en el formato indicado, con lo que hayas reunido."
+)
 
 _URL_RE = re.compile(r"https?://[^\s<>\"'\]\)»]+")
 
@@ -154,14 +162,22 @@ class SourceLog:
         return found
 
 
-def build_prompt(story: Story, now: datetime) -> str:
+def build_prompt(story: Story, now: datetime, searches: int, fetches: int) -> str:
     tips = "\n".join(f"- {item.title}" for item in story.items)
     return (
         f"Fecha y hora actual en Madrid: {now:%Y-%m-%d %H:%M}.\n\n"
         f"Historia que hay que comprobar: {story.angle}\n"
         f"Sección: {story.category}\n\n"
-        f"Titulares de prensa que la mencionan (solo como pista, no son fuente):\n{tips}"
+        f"Titulares de prensa que la mencionan (solo como pista, no son fuente):\n{tips}\n\n"
+        f"Presupuesto: como máximo {searches} búsquedas web y {fetches} lecturas de página en total."
     )
+
+
+def _tool_counts(response) -> tuple[int, int]:
+    server = getattr(response.usage, "server_tool_use", None)
+    if not server:
+        return 0, 0
+    return (getattr(server, "web_search_requests", 0) or 0, getattr(server, "web_fetch_requests", 0) or 0)
 
 
 def _run_bluesky(bluesky: Bluesky, sources: SourceLog, block) -> dict:
@@ -198,10 +214,14 @@ def research(llm: LLM, settings: Settings, story: Story, bluesky: Bluesky, now: 
         BLUESKY_TOOL,
     ]
     sources = SourceLog(settings)
-    messages: list[dict] = [{"role": "user", "content": build_prompt(story, now)}]
+    prompt = build_prompt(story, now, cfg.max_searches_per_story, cfg.max_fetches_per_story)
+    messages: list[dict] = [{"role": "user", "content": prompt}]
     container: str | None = None
+    searches = fetches = 0
+    wrapped_up = False
+    cost_before = llm.cost
 
-    for _ in range(cfg.max_research_turns):
+    for turn in range(cfg.max_research_turns):
         kwargs: dict = {
             "system": SYSTEM,
             "messages": messages,
@@ -214,6 +234,9 @@ def research(llm: LLM, settings: Settings, story: Story, bluesky: Bluesky, now: 
         response = llm.create(**kwargs)
         if getattr(response, "container", None):
             container = response.container.id
+        used = _tool_counts(response)
+        searches += used[0]
+        fetches += used[1]
         sources.collect(response.content)
         if not usable(response):
             return None
@@ -222,15 +245,25 @@ def research(llm: LLM, settings: Settings, story: Story, bluesky: Bluesky, now: 
         if response.stop_reason == "pause_turn":
             continue  # server-side tools still running: send the turn back unchanged
         if response.stop_reason == "tool_use":
-            results = [_run_bluesky(sources=sources, bluesky=bluesky, block=b) for b in response.content if b.type == "tool_use"]
-            if results:
-                messages.append({"role": "user", "content": results})
+            content: list[dict] = [
+                _run_bluesky(sources=sources, bluesky=bluesky, block=b) for b in response.content if b.type == "tool_use"
+            ]
+            # Out of budget, or one round left: ask for the dossier rather than lose the research paid for so far.
+            over_budget = searches >= cfg.max_searches_per_story or fetches >= cfg.max_fetches_per_story
+            if not wrapped_up and (over_budget or turn >= cfg.max_research_turns - 2):
+                content.append({"type": "text", "text": WRAP_UP})
+                wrapped_up = True
+            if content:
+                messages.append({"role": "user", "content": content})
             continue
 
         text = "\n".join(b.text for b in response.content if b.type == "text").strip()
+        log.info("Research '%s': %d rounds, %d searches, %d fetches, ~$%.2f",
+                 story.angle, turn + 1, searches, fetches, llm.cost - cost_before)
         return _finish(story, text, sources)
 
-    log.warning("Research did not finish within %d rounds: %s", cfg.max_research_turns, story.angle)
+    log.warning("Research did not finish within %d rounds (%d searches, %d fetches, ~$%.2f): %s",
+                cfg.max_research_turns, searches, fetches, llm.cost - cost_before, story.angle)
     return None
 
 
