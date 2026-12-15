@@ -54,6 +54,15 @@ def test_full_cycle_writes_article_and_builds_site(settings, monkeypatch):
     assert "El Gobierno aprueba la subida de las pensiones" in html
     assert "<script>" not in html
     assert 'href="/ai-news/static/style.css"' in html
+    # An old URL listed in aliases becomes a redirect page to the article.
+    article.aliases = ["/2026/01/01/viejo-slug/"]
+    from ainews.store import article_path, save_article
+    article_path(settings.content_dir, article).unlink()
+    save_article(settings.content_dir, article)
+    build_site(settings)
+    redirect = (settings.output_dir / "2026/01/01/viejo-slug/index.html").read_text()
+    assert f'url=/ai-news{article.url_path}' in redirect
+
     feed = (settings.output_dir / "feed.xml").read_text()
     assert "https://example.github.io/ai-news" + article.url_path in feed
 

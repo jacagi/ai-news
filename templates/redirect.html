@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <title>Redirigiendo…</title>
+  <link rel="canonical" href="{{ abs_url(target) }}">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url={{ url(target) }}">
+</head>
+<body>
+  <p>Esta noticia se ha movido a <a href="{{ url(target) }}">{{ abs_url(target) }}</a>.</p>
+</body>
+</html>

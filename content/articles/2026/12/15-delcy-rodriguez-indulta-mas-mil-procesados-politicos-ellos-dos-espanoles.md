@@ -3,7 +3,7 @@ title: Delcy Rodríguez indulta a más de mil procesados políticos, entre ellos
 dek: La presidenta encargada de Venezuela firmó el lunes un decreto que alcanza a más de mil procesados o condenados por violencia política, más de 300 de ellos presos. Decenas de detenidos salieron de prisión esa misma noche, entre ellos dos hispanovenezolanos.
 date: '2026-12-15T08:58:57+00:00'
 category: internacional
-slug: delcy-rodriguez-indulta-a-mas-de-mil-procesados-politicos-entre-ellos-dos
+slug: delcy-rodriguez-indulta-mas-mil-procesados-politicos-ellos-dos-espanoles
 tags:
 - Venezuela
 - Delcy Rodríguez
@@ -25,6 +25,8 @@ sources:
 - name: elDiario.es
   title: Venezuela indulta a más de 1.000 personas vinculadas al "conflicto político"
   url: https://www.eldiario.es/internacional/venezuela-indulta-1-000-personas-vinculadas-conflicto-politico_1_13736589.html
+aliases:
+- /2026/12/15/delcy-rodriguez-indulta-a-mas-de-mil-procesados-politicos-entre-ellos-dos/
 ---
 
 La presidenta encargada de Venezuela, Delcy Rodríguez, anunció el lunes en un mensaje televisado la firma de un decreto de indulto presidencial que beneficia a más de mil personas procesadas o condenadas por hechos de violencia y desestabilización política. Según sus palabras, más de 300 de ellas estaban privadas de libertad y el resto se encontraba bajo medidas cautelares o fórmulas alternativas de cumplimiento de pena. Rodríguez lo definió como "el indulto más grande de la historia" del país.

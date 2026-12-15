@@ -3,7 +3,7 @@ title: La inflación se modera al 4% en noviembre por los carburantes y fija en 
 dek: El INE confirma que el IPC bajó nueve décimas en noviembre por el abaratamiento de gasolina y diésel y la subyacente cayó al 2,6%. El dato deja en el 3,5% la revalorización de las pensiones contributivas para 2027, que el Consejo de Ministros tiene previsto aprobar este martes.
 date: '2026-12-15T08:58:33+00:00'
 category: economia
-slug: la-inflacion-se-modera-al-4-en-noviembre-por-los-carburantes-y-fija-en-35-la-de
+slug: inflacion-modera-4-noviembre-carburantes-fija-3-5-subida-pensiones
 tags:
 - INE
 - IPC
@@ -25,6 +25,8 @@ sources:
 - name: Europa Press
   title: El IPC se modera una décima más de lo esperado en noviembre, hasta el 4%, por las gasolinas
   url: https://www.europapress.es/economia/macroeconomia-00338/noticia-ipc-modera-decima-mas-esperado-noviembre-gasolinas-20261215090042.html
+aliases:
+- /2026/12/15/la-inflacion-se-modera-al-4-en-noviembre-por-los-carburantes-y-fija-en-35-la-de/
 ---
 
 El Índice de Precios de Consumo (IPC) subió un 4% interanual en noviembre, nueve décimas menos que en octubre y una décima por debajo del 4,1% adelantado a finales de mes, según los datos definitivos publicados este martes por el Instituto Nacional de Estadística (INE). La moderación se explica sobre todo por el abaratamiento de los carburantes, que hace un año se encarecían. Con este dato, la revalorización de las pensiones contributivas para 2027 queda en el 3,5%.
