@@ -3,14 +3,16 @@
 An autonomous news site about Spain, written in Spanish by AI from public and official sources.
 Live at **https://jacagi.github.io/ai-news/**.
 
-Every three hours a GitHub Actions job:
+Each run of the newsroom:
 
 1. reads the **headlines** of Spanish news outlets, only to learn what is happening;
 2. has Claude **pick** the stories that official sources can confirm;
 3. **researches** each story only in approved public sources (Government and ministries, BOE, INE, Parliament, courts, regional governments, EU bodies, parties, official Bluesky accounts and others);
 4. **writes** an original article from that research, citing and linking every source;
 5. adds a **real, credited photo** when a properly licensed one exists, or a labelled section illustration;
-6. commits the article and **publishes** the static site on GitHub Pages.
+6. commits the article, **publishes** the static site on GitHub Pages and **shares** it on Facebook and X.
+
+The newsroom runs in one of two modes: on the **Claude API** from a GitHub Actions workflow (paid per use), or as a scheduled **Claude Code session** that does the research and writing itself within a Claude plan's usage limits ([docs/DESK.md](docs/DESK.md)). Neither runs on its own until you start it: the workflow has no schedule, and desk mode needs a scheduled task.
 
 Newspaper headlines are only a tip. The system never downloads or reads newspaper articles, never sends their text to the model, and articles never cite or name newspapers. Every article says it was written by AI without prior human review.
 
@@ -29,7 +31,8 @@ On GitHub (the current setup):
 
 1. Add the repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
 2. Enable Pages with **Source: GitHub Actions** (Settings → Pages).
-3. Merge to `master`. The `Newsroom` workflow then runs on its schedule, and you can run it by hand from the Actions tab.
+3. Write articles with either mode: run the `Newsroom` workflow from the Actions tab (API mode), or create the scheduled task in [docs/DESK.md](docs/DESK.md) (desk mode).
+4. Optionally, set up Facebook and X ([docs/SOCIAL.md](docs/SOCIAL.md)).
 
 Locally:
 
@@ -53,7 +56,7 @@ python -m ainews run --preview --max-articles 1
 
 ### On GitHub Actions
 
-The `Newsroom` workflow (`.github/workflows/newsroom.yml`) runs every three hours at minute 17 (UTC), and on demand from **Actions → Newsroom → Run workflow**. The run form takes:
+The `Newsroom` workflow (`.github/workflows/newsroom.yml`) runs on demand from **Actions → Newsroom → Run workflow**, and on every push to `master`. It has no schedule; the comment at its top shows the line to add for one. The run form takes:
 
 | Input | Effect |
 |---|---|
@@ -61,7 +64,11 @@ The `Newsroom` workflow (`.github/workflows/newsroom.yml`) runs every three hour
 | `preview` | Research and write, print the articles and research notes in the job log, publish nothing and save no state. |
 | `research_model` / `research_effort` | Use another model or effort for research in this run only. |
 
-A real run commits new articles and photos to `master` as `ai-news-bot`, builds the site and deploys it. A push to `master` rebuilds and redeploys the site without writing articles.
+A real run commits new articles and photos to `master` as `ai-news-bot`, builds the site, deploys it and posts the new articles (the `social` job). A push to `master`, including the articles a desk session lands there, does the same without writing articles.
+
+### As a Claude Code session (desk mode)
+
+See [docs/DESK.md](docs/DESK.md): the session uses `python -m ainews desk brief | bluesky | skip | publish`, and `desk publish` enforces the same rules as the API pipeline.
 
 The `Tests` workflow runs the test suite on every pull request and on pushes to other branches.
 
@@ -74,6 +81,8 @@ python -m ainews run --max-articles 2             # write and save articles
 python -m ainews build --base-url http://localhost:8000
 python -m http.server -d _site 8000
 python -m ainews all --base-url https://example.org   # run, then build
+python -m ainews desk brief                       # desk mode: see docs/DESK.md
+python -m ainews social --dry-run                 # show what would be posted (docs/SOCIAL.md)
 ```
 
 `-v` turns on debug logging. Every Claude call logs its tokens, searches, fetches and an estimated cost; each run ends with `Run: N of M stories published, estimated cost $X`.
@@ -102,8 +111,13 @@ Pipeline settings in `config/site.yaml`:
 | `fetch_max_tokens` | `6000` | Most text kept from each page read. |
 | `bluesky_lookback_days` | `7` | How far back Bluesky searches go. |
 | `photos` | `true` | Look for a credited photo for each article. |
+| `desk_articles_per_run` | `1` | Stories per desk session. |
 
-Environment overrides: `AINEWS_MODEL`, `AINEWS_RESEARCH_MODEL`, `AINEWS_RESEARCH_EFFORT`, `AINEWS_MAX_ARTICLES`, `AINEWS_BASE_URL`. The schedule is the `cron` line in `.github/workflows/newsroom.yml`.
+The `social` section sets which networks are used and X's limits (`x_daily_limit: 2`, `x_min_gap_hours: 6`); see [docs/SOCIAL.md](docs/SOCIAL.md).
+
+Environment overrides: `AINEWS_MODEL`, `AINEWS_RESEARCH_MODEL`, `AINEWS_RESEARCH_EFFORT`, `AINEWS_MAX_ARTICLES`, `AINEWS_BASE_URL`.
+
+Secrets (GitHub Actions): `ANTHROPIC_API_KEY` for API mode; `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REFRESH_TOKEN`, `X_TOKEN_KEY` for social posting.
 
 The site name is `title` in `config/site.yaml`. The logo shows the letters "IA" in the name in lowercase red ("NoticIAs" is drawn as "Noticias" with "ia" in red), on the site and on share cards.
 
@@ -117,7 +131,9 @@ ainews/                 the newsroom and the site builder (Python package)
   bluesky.py            Bluesky search limited to approved accounts
   writer.py             Claude writes the article from the dossier
   photos.py             find, check the licence of, download and resize a photo
-  pipeline.py           runs the steps above for one newsroom run
+  pipeline.py           runs the steps above for one newsroom run (API mode)
+  desk.py               commands for a Claude Code session doing the same work (desk mode)
+  social.py             posts new articles to Facebook and X
   llm.py                Claude API wrapper: defaults, streaming, usage and cost logging
   store.py              articles as Markdown with YAML front matter; slugs
   build.py              renders the static site with Jinja2
@@ -129,6 +145,8 @@ config/                 site, feeds and approved sources
 content/articles/       published articles (YYYY/MM/DD-slug.md), committed by the bot
 content/images/         downloaded photos (WebP), committed by the bot
 data/state.json         used headlines, committed by the bot
+data/social.json        articles already posted to each network
+data/x_token.enc        X refresh token, encrypted with the X_TOKEN_KEY secret
 templates/              Jinja2 templates for every page, the RSS feed and the sitemap
 static/                 stylesheet and the section illustrations (static/illustrations/*.svg)
 assets/fonts/           Source Serif 4 (SIL Open Font License), used for the share cards
@@ -145,7 +163,7 @@ docs/                   architecture and operations notes
 python -m pytest -q
 ```
 
-The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected), the research budget, cost estimates, photo licensing, cards and slugs.
+The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected), the research budget, cost estimates, photo licensing, cards, slugs, the desk commands' checks, and social posting (limits, OAuth 2.0 token rotation, the X login flow).
 
 Python 3.12 runs in CI; 3.13 works locally.
 
@@ -153,3 +171,5 @@ Python 3.12 runs in CI; 3.13 works locally.
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how each step works and the safeguards that keep the site to official sources.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md): costs, monitoring, troubleshooting, maintenance and moving off GitHub Pages.
+- [`docs/DESK.md`](docs/DESK.md): desk mode, with the scheduled-task prompt.
+- [`docs/SOCIAL.md`](docs/SOCIAL.md): setting up the Facebook Page and the X account.

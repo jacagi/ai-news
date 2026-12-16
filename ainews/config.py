@@ -82,6 +82,18 @@ class PipelineSettings:
     fetch_max_tokens: int = 6000
     bluesky_lookback_days: int = 7
     photos: bool = True  # add a credited official or Wikimedia Commons photo when one is available
+    desk_articles_per_run: int = 1  # stories per Claude Code desk session (docs/DESK.md)
+
+
+@dataclass
+class SocialSettings:
+    """Posting new articles to social networks; a network without its secrets is skipped."""
+    facebook: bool = True
+    facebook_max_age_hours: int = 24  # never post articles older than this (no backfill)
+    x: bool = True
+    x_daily_limit: int = 2            # posts in any 24 hours
+    x_min_gap_hours: int = 6
+    x_max_age_hours: int = 8
 
 
 @dataclass
@@ -96,10 +108,12 @@ class Settings:
     feeds: list[Feed]
     pipeline: PipelineSettings
     research: ResearchSources
+    social: SocialSettings = field(default_factory=SocialSettings)
     root: Path = ROOT
     content_dir: Path = field(default=ROOT / "content" / "articles")
     images_dir: Path = field(default=ROOT / "content" / "images")
     state_path: Path = field(default=ROOT / "data" / "state.json")
+    social_state_path: Path = field(default=ROOT / "data" / "social.json")
     output_dir: Path = field(default=ROOT / "_site")
 
     @property
@@ -142,9 +156,11 @@ def load_settings(root: Path = ROOT) -> Settings:
             web=[WebSource(domain=w["domain"].lower(), name=w["name"]) for w in research_cfg["web"]],
             bluesky=[BlueskyAccount(handle=b["handle"].lower(), name=b["name"]) for b in research_cfg.get("bluesky") or []],
         ),
+        social=SocialSettings(**(site.get("social") or {})),
         root=root,
         content_dir=root / "content" / "articles",
         images_dir=root / "content" / "images",
         state_path=root / "data" / "state.json",
+        social_state_path=root / "data" / "social.json",
         output_dir=root / "_site",
     )

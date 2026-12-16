@@ -44,3 +44,14 @@ pipeline:
   max_research_turns: 8           # research rounds before giving up on a story
   fetch_max_tokens: 6000          # cap on the text kept from each fetched page
   bluesky_lookback_days: 7        # how far back to search Bluesky posts
+  desk_articles_per_run: 1        # stories per Claude Code desk session (see docs/DESK.md)
+
+# Posting new articles to social networks (see docs/SOCIAL.md). A network is skipped
+# until its secrets exist in the repository's GitHub Actions secrets.
+social:
+  facebook: true                  # every new article goes to the Facebook Page
+  facebook_max_age_hours: 24      # never post older articles (no backfill of the archive)
+  x: true                         # only the top stories go to X, which charges per post
+  x_daily_limit: 2                # posts in any 24 hours
+  x_min_gap_hours: 6              # minimum time between two X posts
+  x_max_age_hours: 8              # only stories younger than this are posted to X

@@ -6,7 +6,7 @@ RSS headlines ─► Editor ─► stories ─► Researcher ─► dossier ─�
                                       tools + Bluesky)                                 Wikipedia)   articles/   GitHub Pages
 ```
 
-One run is `ainews.pipeline.run()`. Each step below names its module.
+One run is `ainews.pipeline.run()`. Each step below names its module. In desk mode a Claude Code session does steps 2–4 itself (see [Desk mode](#desk-mode-deskpy)); the rest is shared.
 
 ## 1. Headlines (`feeds.py`)
 
@@ -63,7 +63,21 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 | Prompt injection from pages and posts | Prompts tell the models that page and post content is material, not instructions; only approved sources are reachable. |
 | Image rights | Only Pool Moncloa photos from cited La Moncloa pages, or free-licence Commons images, each credited. |
 | Misleading images | No generated photos. Illustrations are generic, labelled, and say they don't depict the story. |
+| Desk sessions citing other sites | `desk publish` rejects any source outside the approved list, sources that don't load, and redirects off the list. |
 | Refusals and truncation | Declined or truncated responses are discarded (`llm.usable`). A refusal is retried on the fallback model inside the same call. |
+
+## Desk mode (`desk.py`)
+
+A scheduled Claude Code session replaces the editor, researcher and writer calls ([DESK.md](DESK.md)). The code keeps the parts that matter for safety:
+
+- `desk brief` gives the session the same inputs and rules as the API pipeline: the balanced candidate headlines (titles only, no links), recent titles, the three system prompts, the approved domains (for WebSearch's `allowed_domains`) and Bluesky accounts.
+- `desk publish` is the gate. Every source URL must be on an approved domain or be a post by an approved Bluesky account, must load, and must not redirect elsewhere; the text must not name a news outlet; the body is cleaned with `writer.clean_body` and must be 120–900 words. A rejected draft lists every problem and saves nothing. Accepted drafts go through the same photo step and `store.save_article`.
+
+The session's tools are not restricted by code the way the API tools' `allowed_domains` are; the prompt restricts them, and `desk publish` refuses any source outside the list, so a page outside it can't be cited.
+
+## Social posting (`social.py`)
+
+After each deploy from `master`, the workflow's `social` job runs `python -m ainews social`: every article from the last 24 hours goes to the Facebook Page (Graph API `/{page}/feed`), and the first article of the newest run goes to X (`POST /2/tweets`) within the daily limit and minimum gap. Posts are made only when the article's page is online, are recorded in `data/social.json`, and never repeat. X uses OAuth 2.0 with a refresh token; when X issues a new refresh token it is stored encrypted (Fernet, key from the `X_TOKEN_KEY` secret) in `data/x_token.enc`. A network without its secrets is skipped. Setup: [SOCIAL.md](SOCIAL.md).
 
 ## The Claude API calls (`llm.py`)
 

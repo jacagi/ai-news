@@ -1,8 +1,12 @@
 name: Newsroom
 
+# Articles are written either by this workflow on the Claude API (run it by hand, or add a
+# schedule below), or by a scheduled Claude Code session (docs/DESK.md) that pushes them to
+# master, which runs this workflow to build, deploy and post them. No schedule is set: to
+# write on the API every 3 hours, add
+#   schedule:
+#     - cron: "17 */3 * * *"
 on:
-  schedule:
-    - cron: "17 */3 * * *"   # every 3 hours, at minute 17 (UTC)
   workflow_dispatch:
     inputs:
       max_articles:
@@ -19,7 +23,7 @@ on:
         description: "Effort for research only: low | medium | high | xhigh | max (blank = config default)"
         required: false
   push:
-    branches: [master]       # rebuild the site (without writing articles) on code changes
+    branches: [master]       # rebuild, deploy and post (without writing articles) on new commits
 
 permissions:
   contents: write
@@ -86,9 +90,51 @@ jobs:
     needs: update
     if: ${{ !inputs.preview }}
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  social:
+    needs: deploy
+    if: ${{ !inputs.preview && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master          # the articles committed by this run, not the commit that started it
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Each network is skipped until its secrets exist (docs/SOCIAL.md).
+      - name: Post new articles
+        env:
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_PAGE_TOKEN: ${{ secrets.FACEBOOK_PAGE_TOKEN }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          X_TOKEN_KEY: ${{ secrets.X_TOKEN_KEY }}
+        run: python -m ainews social --base-url "${{ needs.deploy.outputs.page_url }}"
+
+      - name: Save what was posted
+        run: |
+          git config user.name "ai-news-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if ! git diff --cached --quiet; then
+            git commit -m "Registrar publicaciones en redes $(date -u +'%Y-%m-%d %H:%M') UTC"
+            git pull --rebase origin master
+            git push origin HEAD:master
+          fi

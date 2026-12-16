@@ -1,12 +1,14 @@
-"""Command line entry point: python -m ainews {run,build,all}."""
+"""Command line entry point: python -m ainews {run,build,all,desk,social}."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
 
+from . import desk
 from .build import build_site
 from .config import load_settings
 from .pipeline import run
@@ -24,6 +26,23 @@ def main(argv: list[str] | None = None) -> int:
     p_all = sub.add_parser("all", help="run, then build")
     p_all.add_argument("--base-url")
     p_all.add_argument("--max-articles", type=int)
+    p_desk = sub.add_parser("desk", help="tools for a Claude Code session that writes the articles (docs/DESK.md)")
+    desk_sub = p_desk.add_subparsers(dest="desk_command", required=True)
+    desk_sub.add_parser("brief", help="print the candidate headlines, rules and approved sources")
+    p_bsky = desk_sub.add_parser("bluesky", help="search posts from approved Bluesky accounts")
+    p_bsky.add_argument("query", nargs="?", default="")
+    p_bsky.add_argument("--account", default="", help="handle of one approved account")
+    p_skip = desk_sub.add_parser("skip", help="mark headlines as used (story not verified)")
+    p_skip.add_argument("item_ids", nargs="+")
+    p_pub = desk_sub.add_parser("publish", help="validate a draft JSON file and save the article")
+    p_pub.add_argument("draft")
+    p_pub.add_argument("--no-check-links", action="store_true", help="don't check that the sources load")
+    p_pub.add_argument("--dry-run", action="store_true", help="validate only, save nothing")
+    p_social = sub.add_parser("social", help="post new articles to Facebook and X (docs/SOCIAL.md)")
+    p_social.add_argument("action", nargs="?", choices=["post", "x-login"], default="post",
+                          help="x-login: one-off, on your computer, to get the X refresh token")
+    p_social.add_argument("--base-url")
+    p_social.add_argument("--dry-run", action="store_true", help="print the posts, send nothing")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -45,9 +64,47 @@ def main(argv: list[str] | None = None) -> int:
         preview = getattr(args, "preview", False)
         published = run(settings, dry_run=getattr(args, "dry_run", False), preview=preview)
         print(f"{'Previewed' if preview else 'Published'} {len(published)} article(s)")
+    if args.command == "desk":
+        return _desk(settings, args)
+    if args.command == "social":
+        from . import social
+        if args.action == "x-login":
+            import getpass
+            client_id = os.environ.get("X_CLIENT_ID") or input("X OAuth 2.0 Client ID: ").strip()
+            client_secret = os.environ.get("X_CLIENT_SECRET") or getpass.getpass("X OAuth 2.0 Client Secret: ").strip()
+            token = social.x_login(client_id, client_secret)
+            print("\nSave this as the X_REFRESH_TOKEN secret in GitHub (Settings > Secrets and variables > Actions).")
+            print("Don't paste it anywhere else.\n")
+            print(token)
+            return 0
+        counts = social.Poster(settings, dry_run=args.dry_run, require_live=not args.dry_run).run()
+        print(f"Posted {counts['facebook']} to Facebook, {counts['x']} to X")
     if args.command in ("build", "all"):
         count = build_site(settings)
         print(f"Built site with {count} article(s) at {settings.output_dir}")
+    return 0
+
+
+def _desk(settings, args) -> int:
+    if args.desk_command == "brief":
+        print(desk.brief(settings))
+    elif args.desk_command == "bluesky":
+        print(json.dumps(desk.bluesky_search(settings, args.query, args.account), ensure_ascii=False, indent=1))
+    elif args.desk_command == "skip":
+        desk.skip(settings, args.item_ids)
+        print(f"Marked {len(args.item_ids)} headline(s) as used")
+    elif args.desk_command == "publish":
+        from pathlib import Path
+        try:
+            article = desk.publish(settings, Path(args.draft), check_links=not args.no_check_links, dry_run=args.dry_run)
+        except desk.DraftError as exc:
+            print("Draft rejected:")
+            for problem in exc.problems:
+                print(f"- {problem}")
+            return 1
+        print(f"{'Valid' if args.dry_run else 'Published'}: {article.title} -> {article.url_path}")
+        if article.image:
+            print(f"Photo: {article.image['credit']}")
     return 0
 
 

@@ -1,0 +1,102 @@
+import json
+
+import httpx
+import pytest
+
+from ainews import desk
+from ainews.state import State
+from ainews.store import load_all
+
+from .conftest import BODY, make_item
+
+INE = "https://www.ine.es/prensa/ipc_prensa.htm"
+BSKY = "https://bsky.app/profile/policia.es/post/3abc123"
+
+
+def draft(**overrides):
+    data = {
+        "item_ids": ["id1", "id2"], "category": "economia", "title": "La inflación baja al 4% en noviembre.",
+        "dek": "El INE confirma la moderación.", "location": "Madrid", "tags": ["IPC", " "],
+        "body_markdown": BODY + "\n\n# Contexto\n\n[enlace](javascript:alert(1)) <script>x</script>",
+        "sources": [{"url": INE, "title": "Nota de prensa IPC"}, {"url": BSKY, "title": "Policía Nacional"}],
+        "photo_subject": "", "model": "claude-opus-5-5",
+    }
+    data.update(overrides)
+    return data
+
+
+def write(tmp_path, data):
+    path = tmp_path / "draft.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def test_brief_lists_new_headlines_rules_and_sources(settings, monkeypatch):
+    state = State(settings.state_path)
+    state.mark_used(["id2"])
+    state.save()
+    monkeypatch.setattr(desk, "fetch_all", lambda feeds, hours: [make_item(1), make_item(2)])
+    text = desk.brief(settings)
+    assert "[id1]" in text and "[id2]" not in text
+    assert "ine.es" in text and "editor jefe" in text and "documentalista" in text and "redactor" in text
+    assert "at most **1**" in text
+    assert "https://example.es" not in text  # never the newspapers' links
+
+
+def test_publish_validates_cleans_and_saves(settings, tmp_path):
+    settings.pipeline.photos = False
+    article = desk.publish(settings, write(tmp_path, draft()), check_links=False)
+    assert article.title == "La inflación baja al 4% en noviembre"
+    assert "javascript" not in article.body and "<script>" not in article.body and "\n# " not in article.body
+    assert [s.name for s in article.sources] == ["INE", "Policía Nacional (Bluesky)"]
+    assert article.tags == ["IPC"] and article.model == "claude-opus-5-5"
+    assert [a.title for a in load_all(settings.content_dir)] == [article.title]
+    state = State(settings.state_path)
+    assert state.is_used("id1") and state.is_used("id2")
+
+
+@pytest.mark.parametrize("overrides, problem", [
+    ({"category": "opinion"}, "unknown category"),
+    ({"body_markdown": "Muy corto."}, "words"),
+    ({"body_markdown": BODY + " Lo publicó El País."}, "names a news outlet (El País)"),
+    ({"sources": [{"url": "https://elpais.com/economia/ipc.html", "title": "x"}]}, "not from an approved source"),
+    ({"sources": [{"url": "https://bsky.app/profile/someone.bsky.social/post/3abc", "title": "x"}]}, "not from an approved source"),
+    ({"sources": []}, "no approved sources"),
+])
+def test_publish_rejects_bad_drafts(settings, tmp_path, overrides, problem):
+    with pytest.raises(desk.DraftError) as error:
+        desk.publish(settings, write(tmp_path, draft(**overrides)), check_links=False)
+    assert any(problem in p for p in error.value.problems)
+    assert not load_all(settings.content_dir)
+    assert not State(settings.state_path).is_used("id1")
+
+
+def test_links_must_load_and_stay_on_approved_sites(settings):
+    def handler(request):
+        if request.url.path == "/moved":
+            return httpx.Response(301, headers={"location": "https://elpais.com/x"})
+        if request.url.host == "elpais.com":
+            return httpx.Response(200)
+        if request.url.path == "/missing":
+            return httpx.Response(404)
+        return httpx.Response(200)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    desk.validate(settings, draft(), client=client)
+    for path, problem in (("/missing", "HTTP 404"), ("/moved", "not an approved source")):
+        bad = draft(sources=[{"url": "https://www.ine.es" + path, "title": "x"}])
+        with pytest.raises(desk.DraftError) as error:
+            desk.validate(settings, bad, client=client)
+        assert problem in error.value.problems[0]
+
+
+def test_skip_marks_headlines_used(settings):
+    desk.skip(settings, ["id7"])
+    assert State(settings.state_path).is_used("id7")
+
+
+def test_cli_publish_reports_problems(settings, tmp_path, monkeypatch, capsys):
+    from ainews import cli
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    assert cli.main(["desk", "publish", str(write(tmp_path, draft(category="x"))), "--no-check-links"]) == 1
+    assert "unknown category" in capsys.readouterr().out

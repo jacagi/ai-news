@@ -1,8 +1,9 @@
 anthropic>=2.21,<3
+cryptography==51.0.1
 feedparser==6.0.14
 httpx==0.29.0
 Jinja2==3.1.6
 Markdown==3.11.4
 Pillow==13.0.0
-PyYAML==6.0.5
 python-slugify==9.2.1
+PyYAML==6.0.5

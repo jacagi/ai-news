@@ -11,11 +11,13 @@ Measured on preview runs of 2 stories (1 published):
 | Sonnet research, Opus editor and writer (current) | $0.52–0.59 |
 | Haiku research | $0.35, but it published nothing (its answer hit the output limit) |
 
-With the defaults (up to 2 stories every 3 hours, 8 runs a day) that is roughly **$4–5 a day**. Most of the cost is research: web searches ($10 per 1,000) and the search results and pages read into the context. An unverifiable story costs about as much as a published one.
+Running the API workflow with up to 2 stories every 3 hours (8 runs a day) costs roughly **$4–5 a day**; the workflow has no schedule now, so the API is only billed for runs you start. Desk mode ([DESK.md](DESK.md)) is not billed per use: it counts against the Claude plan's usage limits. Most of the cost is research: web searches ($10 per 1,000) and the search results and pages read into the context. An unverifiable story costs about as much as a published one.
 
 Each run's log ends with `estimated cost $X`, and each story logs its research total. The estimate covers tokens and searches with the prices in `ainews/llm.py`. The Anthropic Console usage page is the real bill.
 
-To spend less: lower `max_articles_per_run`, run less often (the `cron` line), or lower `max_searches_per_story` / `max_fetches_per_story`.
+To spend less on the API: lower `max_articles_per_run`, run less often, or lower `max_searches_per_story` / `max_fetches_per_story`.
+
+X charges per post (more for posts with a link); with `x_daily_limit: 2` that is at most about 60 posts a month. Facebook posting is free.
 
 ## Monitoring a run
 
@@ -30,9 +32,17 @@ In **Actions → Newsroom**, open a run and the `update` job's **Write new artic
 
 A **preview** run shows all of this and prints the finished articles, without publishing or saving state.
 
+For desk mode, open the session started by the scheduled task on claude.ai/code: its last message lists what was published and skipped, and `desk publish` prints the reasons for any rejected draft.
+
+The `social` job logs `Facebook: posted …`, `X: posted …`, `Not posting … yet: the page is not online`, or why a network was skipped.
+
 ## Troubleshooting
 
-**Scheduled runs don't start.** GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity (the bot's commits count). Check **Actions → Newsroom** for runs with the event "schedule". Runs can always be started by hand.
+**Scheduled API runs don't start.** The workflow has no schedule unless you add one. If you do: GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity. Check **Actions → Newsroom** for runs with the event "schedule".
+
+**A desk session published but the site didn't change.** Check that the merge into `master` happened (the session's last message, and the commits on `master`) and that a `Newsroom` run with the event "push" followed.
+
+**Social posts fail.** See the troubleshooting notes in [SOCIAL.md](SOCIAL.md): Facebook Page tokens stop working after a password change; an X refresh token that has been revoked needs `python -m ainews social x-login` again.
 
 **A run fails at "Configure Pages".** Pages must be enabled with **Source: GitHub Actions**.
 
@@ -52,7 +62,7 @@ A **preview** run shows all of this and prints the finished articles, without pu
 
 **Changing the illustrations.** Edit `tools/illustrations.py`, run `python tools/illustrations.py`, review the SVGs in `static/illustrations/`, and commit. Deleting an SVG removes it from the rotation.
 
-**State.** `data/state.json` lists the headlines already used, kept for `state_retention_days`. Deleting it only means old headlines may be offered to the editor again.
+**State.** `data/state.json` lists the headlines already used, kept for `state_retention_days`. Deleting it only means old headlines may be offered to the editor again. `data/social.json` lists what has been posted (30 days); deleting it could repost articles from the last 24 hours.
 
 **Disk space.** Photos are about 50 KB per article (full size plus thumbnail), roughly 250–350 MB a year if every article has one. GitHub Pages sites are limited to 1 GB, so in a few years old photos will need pruning or moving to other storage.
 
@@ -64,4 +74,4 @@ Nothing depends on GitHub. On any server:
 python -m ainews all --base-url https://your-domain
 ```
 
-Run that from cron (or a container) with `ANTHROPIC_API_KEY` set, serve `_site/` with any web server, and keep `content/` and `data/state.json` on persistent storage.
+Run that from cron (or a container) with `ANTHROPIC_API_KEY` set, serve `_site/` with any web server, and keep `content/` and `data/` on persistent storage. Add `python -m ainews social --base-url https://your-domain` after the build to post.
