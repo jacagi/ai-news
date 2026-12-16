@@ -106,6 +106,13 @@ def test_failed_download_is_not_fatal(tmp_path):
 
 def test_render_card(tmp_path):
     path = tmp_path / "c.png"
-    render_card("Un titular muy largo " * 12, "Economía", "AI News España", "15 de diciembre de 2026", path)
+    render_card("Un titular muy largo " * 12, "Economía", ("Notic", "ia", "s"), "15 de diciembre de 2026", path)
     image = Image.open(path)
     assert image.size == (1200, 630) and image.format == "PNG"
+
+
+def test_brand_parts():
+    from ainews.build import brand_parts
+
+    assert brand_parts("NoticIAs") == ("Notic", "ia", "s")
+    assert brand_parts("Diario") == ("Diario", "", "")

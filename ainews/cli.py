@@ -13,7 +13,7 @@ from .pipeline import run
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ainews", description="AI News España: newsroom pipeline and site builder")
+    parser = argparse.ArgumentParser(prog="ainews", description="NoticIAs: newsroom pipeline and site builder")
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run", help="fetch feeds, select stories and write new articles")
     p_run.add_argument("--max-articles", type=int, help="override max_articles_per_run")
@@ -32,7 +32,6 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    logging.getLogger("trafilatura").setLevel(logging.ERROR)
 
     if getattr(args, "base_url", None):
         os.environ["AINEWS_BASE_URL"] = args.base_url

@@ -41,6 +41,12 @@ def excerpt(article: Article, limit: int = 420) -> str:
     return ""
 
 
+def brand_parts(title: str) -> tuple[str, str, str]:
+    """Split the site name for the logo: 'NoticIAs' -> ('Notic', 'ia', 's'), the middle part shown in red."""
+    before, sep, after = title.partition("IA")
+    return (before, sep.lower(), after) if sep else (title, "", "")
+
+
 def words(text: str) -> int:
     return len(text.split())
 
@@ -62,7 +68,8 @@ class SiteBuilder:
         self.env.filters["rfc822"] = lambda d: format_datetime(d.astimezone(timezone.utc))
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
         self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name,
-                                card_path=self.card_path, illustration=self.illustration)
+                                card_path=self.card_path, illustration=self.illustration,
+                                brand=brand_parts(settings.title))
         # Section illustrations (tools/illustrations.py), shown when an article has no photo.
         folder = settings.root / "static" / "illustrations"
         self.illustrations: dict[str, list[str]] = {}
@@ -137,7 +144,7 @@ class SiteBuilder:
             related = [a for a in by_cat.get(article.category, []) if a is not article][:4]
             self.write(article.url_path, "article.html", article=article, related=related, now=now,
                        active=article.category)
-            render_card(article.title, self.category_name(article.category), self.s.title,
+            render_card(article.title, self.category_name(article.category), brand_parts(self.s.title),
                         self.date_es(article.date), out / self.card_path(article).lstrip("/"))
             for alias in article.aliases:
                 self.write(alias, "redirect.html", target=article.url_path)

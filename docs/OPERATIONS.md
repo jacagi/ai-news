@@ -1,0 +1,67 @@
+# Operations
+
+## Cost
+
+Measured on preview runs of 2 stories (1 published):
+
+| Setup | Run cost |
+|---|---|
+| Opus for everything, before the research budget | about $1.50–2 |
+| Opus for everything, with the research budget | $0.93 |
+| Sonnet research, Opus editor and writer (current) | $0.52–0.59 |
+| Haiku research | $0.35, but it published nothing (its answer hit the output limit) |
+
+With the defaults (up to 2 stories every 3 hours, 8 runs a day) that is roughly **$4–5 a day**. Most of the cost is research: web searches ($10 per 1,000) and the search results and pages read into the context. An unverifiable story costs about as much as a published one.
+
+Each run's log ends with `estimated cost $X`, and each story logs its research total. The estimate covers tokens and searches with the prices in `ainews/llm.py`. The Anthropic Console usage page is the real bill.
+
+To spend less: lower `max_articles_per_run`, run less often (the `cron` line), or lower `max_searches_per_story` / `max_fetches_per_story`.
+
+## Monitoring a run
+
+In **Actions → Newsroom**, open a run and the `update` job's **Write new articles** step. Useful lines:
+
+- `Editor selected N stories` and one line per story.
+- `Not verified (…)`: the reason a story was dropped.
+- `Research '…': R rounds, S searches, F fetches, ~$X`.
+- `Dossier for '…'`: the research notes the writer received.
+- `Photo for '…': URL (credit)`.
+- `Run: N of M stories published, estimated cost $X`.
+
+A **preview** run shows all of this and prints the finished articles, without publishing or saving state.
+
+## Troubleshooting
+
+**Scheduled runs don't start.** GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity (the bot's commits count). Check **Actions → Newsroom** for runs with the event "schedule". Runs can always be started by hand.
+
+**A run fails at "Configure Pages".** Pages must be enabled with **Source: GitHub Actions**.
+
+**Authentication errors.** The `ANTHROPIC_API_KEY` secret is missing or invalid. These errors stop the run on purpose, since every story would fail.
+
+**No articles published.** Common reasons: no new headlines in the time window, every story unverified, or a draft rejected (too short, named an outlet, no valid source). The log names the reason for each story.
+
+**An article has no photo.** Normal when no cited La Moncloa page has a Pool Moncloa photo and Wikipedia has no freely licensed image of the subject. The article shows its section illustration instead.
+
+## Maintenance
+
+**Removing an article.** Delete its file in `content/articles/…` (and its photo in `content/images/…` if no other article uses it), then push to `master`. The site rebuilds without it.
+
+**Correcting an article.** Edit the Markdown file and push. Changing the title doesn't change the URL. To give it a new slug, run `python -m ainews.reslug`, which keeps the old URL as a redirect.
+
+**Changing sources.** Edit `config/research.yaml`. Domains also cover their subdomains.
+
+**Changing the illustrations.** Edit `tools/illustrations.py`, run `python tools/illustrations.py`, review the SVGs in `static/illustrations/`, and commit. Deleting an SVG removes it from the rotation.
+
+**State.** `data/state.json` lists the headlines already used, kept for `state_retention_days`. Deleting it only means old headlines may be offered to the editor again.
+
+**Disk space.** Photos are about 50 KB per article (full size plus thumbnail), roughly 250–350 MB a year if every article has one. GitHub Pages sites are limited to 1 GB, so in a few years old photos will need pruning or moving to other storage.
+
+## Moving off GitHub Pages
+
+Nothing depends on GitHub. On any server:
+
+```bash
+python -m ainews all --base-url https://your-domain
+```
+
+Run that from cron (or a container) with `ANTHROPIC_API_KEY` set, serve `_site/` with any web server, and keep `content/` and `data/state.json` on persistent storage.

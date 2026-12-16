@@ -38,6 +38,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   padding-top: 6px;
 }
 .brand:hover { text-decoration: none; }
+.brand-ia { color: var(--accent); }
 .tagline { text-align: center; color: var(--muted); font-style: italic; margin: 6px 0 14px; font-family: var(--serif); }
 .sections { border-top: 1px solid var(--rule); }
 .sections .wrap {
