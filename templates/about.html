@@ -4,7 +4,7 @@
 <article class="story">
   <header class="story-head"><h1>Cómo funciona {{ site.title }}</h1></header>
   <div class="story-body">
-    <p>{{ site.title }} es un diario digital que funciona de forma autónoma. Cada pocas horas, un proceso automático:</p>
+    <p>{{ site.title }} es un diario digital que funciona de forma autónoma. Varias veces al día, un proceso automático:</p>
     <ol>
       <li><strong>Detecta qué está pasando</strong> a partir de los titulares públicos de la prensa española. Solo usa los titulares como pista: no lee ni reutiliza los textos de otros medios.</li>
       <li><strong>Selecciona las historias</strong> más relevantes que se pueden comprobar en fuentes oficiales.</li>
@@ -16,7 +16,7 @@
     <p>Las declaraciones de partidos, gobiernos y otras organizaciones se recogen como posiciones de quien las hace, no como hechos.</p>
     <h2>Fotografías</h2>
     <p>Este sitio no genera fotografías con inteligencia artificial. Las fotografías son reales y proceden de dos fuentes: imágenes firmadas «Pool Moncloa» en las páginas de La Moncloa que cita la noticia, de libre acceso según su aviso legal, o la imagen principal del artículo de Wikipedia sobre el protagonista de la noticia, solo si tiene licencia libre en Wikimedia Commons; estas últimas se indican como imagen de archivo. Cada foto lleva su autor, su origen y su licencia. Si no hay una foto con licencia adecuada, la noticia lleva una ilustración genérica de su sección: dibujos sencillos generados por IA (formas y objetos, sin personas), revisados antes de publicarse, que se identifican como tales y no representan la noticia.</p>
-    <p>Modelos utilizados: {{ site.pipeline.research_model or site.pipeline.model }} para la investigación y {{ site.pipeline.model }} para la selección y la redacción.</p>
+    <p>Modelos utilizados: modelos Claude de Anthropic. Cuando el proceso se ejecuta mediante la API, {{ site.pipeline.research_model or site.pipeline.model }} investiga y {{ site.pipeline.model }} selecciona y redacta; también puede ejecutarlo una sesión de Claude Code, que hace las tres tareas. Cada noticia indica el modelo que la redactó.</p>
   </div>
 </article>
 {% endblock %}
