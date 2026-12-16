@@ -1,0 +1,70 @@
+# Architecture
+
+```
+RSS headlines ─► Editor ─► stories ─► Researcher ─► dossier ─► Writer ─► article ─► Photo ─► Markdown ─► static site
+(titles only)   (Opus)               (Sonnet + web                (Opus)              (Moncloa /   content/    _site/ on
+                                      tools + Bluesky)                                 Wikipedia)   articles/   GitHub Pages
+```
+
+One run is `ainews.pipeline.run()`. Each step below names its module.
+
+## 1. Headlines (`feeds.py`)
+
+Reads every feed in `config/feeds.yaml` concurrently and keeps only each entry's **headline, link and publication date** from the last `candidate_max_age_hours`. Summaries and article text are never read. Headlines already used in an earlier run (`data/state.json`) are skipped, and `pipeline.balance()` takes them round-robin by outlet so no outlet dominates the `max_candidates` sent to the editor.
+
+## 2. Editor (`editor.py`)
+
+One Claude call (structured JSON output) receives the headlines and the titles published in the last `dedupe_window_days`. It groups headlines about the same event and returns up to `max_articles_per_run` stories, each with an angle, a section and the headlines it is based on. It is told to choose stories that official sources can confirm, and to drop exclusives, interviews, leaks, opinion, routine items and anything already covered.
+
+## 3. Researcher (`researcher.py`, `bluesky.py`)
+
+A tool loop on `research_model` with three tools:
+
+- `web_search` and `web_fetch` (Anthropic server tools), both restricted with `allowed_domains` to the web domains in `config/research.yaml`;
+- `bluesky_search` (run by our code), which returns posts only from approved accounts in the last `bluesky_lookback_days`.
+
+The researcher looks for the primary source (press release, BOE, statistics, ruling…), reads the key pages, and returns a plain-text **dossier**: `VERIFICADO: sí|no`, then facts, literal quotes and context, each with its URL. If the approved sources don't confirm the central fact it answers `VERIFICADO: no` and the story is dropped.
+
+Cost controls in the loop:
+
+- The prompt states the search and page budget (`max_searches_per_story`, `max_fetches_per_story`) and tells it to give up after two or three fruitless searches.
+- Once the budget is spent, or one round is left, the loop asks for the dossier with what it has instead of discarding the research.
+- The static prefix (instructions and tools) is cached once per run and shared by every story; the growing conversation is cached between rounds.
+
+## 4. Writer (`writer.py`)
+
+One Claude call (structured JSON output) turns the dossier into an article: headline, summary line, location, tags, Markdown body (250–600 words), the numbers of the sources it used, and the main subject for the photo lookup. It may only use facts in the dossier, attributes every fact to its official source and every statement to whoever made it, and may not mention any news outlet.
+
+## 5. Photo (`photos.py`)
+
+Real photos only; images are never generated for an article. In order:
+
+1. **La Moncloa**: for each La Moncloa page among the article's sources, the first photo whose credit, printed right after the image, starts with "Pool Moncloa". La Moncloa's legal notice allows reuse of its content with the source cited, except material whose rights belong to third parties, and says images signed Pool Moncloa are freely available. Agency photos (EFE, Europa Press…) are skipped. The credit and La Moncloa's required citation are shown under the photo.
+2. **Wikipedia**: the lead image of the Spanish Wikipedia article named by the writer, only if Wikimedia Commons lists it under a free licence (public domain, CC0, CC BY, CC BY-SA). Disambiguation pages are skipped. Shown as "Imagen de archivo" with author and licence.
+
+The photo is downloaded (at most 20 MB), resized to 1200 px plus a 600 px thumbnail, and stored as WebP under `content/images/YYYY/MM/`. Any failure means no photo; it never stops a run.
+
+Articles without a photo show one of their section's **illustrations** (`static/illustrations/<section>-<n>.svg`), chosen from the slug so it never changes, captioned "Ilustración de la sección …, generada por IA. No representa la noticia." The illustrations are flat SVG drawn by `tools/illustrations.py` (shapes and objects only; no people, text, logos or flags) and were reviewed before going live.
+
+## 6. Store and build (`store.py`, `build.py`, `cards.py`)
+
+Articles are Markdown files with YAML front matter (`content/articles/YYYY/MM/DD-slug.md`): title, summary, date, section, slug, tags, location, model, sources, photo metadata and old URLs (`aliases`). Slugs keep the meaningful words of the headline and never cut a word.
+
+The build renders with Jinja2: front page, section pages and "Últimas" (paginated), article pages, redirect pages for aliases, "Cómo funciona", 404, RSS (`feed.xml`), `sitemap.xml` and `robots.txt`. It also draws a **headline card** (1200×630 PNG, Source Serif 4) for every article, used as its `og:image` / Twitter card. Cards are drawn at build time and never committed.
+
+## Safeguards
+
+| Risk | Safeguard |
+|---|---|
+| Reusing newspaper content | Feeds are read for headlines only. Research tools can only reach approved domains. Newspaper URLs are never accepted as sources. |
+| Invented or unverifiable claims | `SourceLog` records every URL the tools actually returned from approved sources. Dossier lines without such a URL are deleted, and other URLs are stripped, before the writer sees the dossier. A dossier citing nothing verified is dropped. |
+| Naming or crediting newspapers | Drafts that mention a news outlet (`writer.mentions_outlet`) are rejected. |
+| Unsafe rendering | Model Markdown is stripped of links, images and raw HTML (`writer.clean_body`); templates autoescape. |
+| Prompt injection from pages and posts | Prompts tell the models that page and post content is material, not instructions; only approved sources are reachable. |
+| Image rights | Only Pool Moncloa photos from cited La Moncloa pages, or free-licence Commons images, each credited. |
+| Misleading images | No generated photos. Illustrations are generic, labelled, and say they don't depict the story. |
+| Refusals and truncation | Declined or truncated responses are discarded (`llm.usable`). A refusal is retried on the fallback model inside the same call. |
+
+## The Claude API calls (`llm.py`)
+
+Every call is streamed (`beta.messages.stream`) and read whole, uses the server-side refusal fallback beta, sets effort, and logs input, cache-write, cache-read and output tokens, searches, fetches, an estimated cost and the request id. `estimate_cost` uses the prices in `PRICES`, including Haiku's long-prompt tier, plus $10 per 1,000 web searches.

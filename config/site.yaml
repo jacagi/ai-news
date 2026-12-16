@@ -1,5 +1,5 @@
 # Site identity and editorial settings. Everything here can be changed without touching code.
-title: "AI News España"
+title: "NoticIAs"           # the logo shows it as "Noticias" with "ia" in red
 tagline: "La actualidad de España, redactada por inteligencia artificial a partir de fuentes públicas y oficiales"
 language: es
 locale: es_ES

@@ -13,7 +13,7 @@ from .llm import LLM
 
 log = logging.getLogger(__name__)
 
-SYSTEM = """Eres el editor jefe de AI News España, un diario digital que cubre la actualidad de España.
+SYSTEM = """Eres el editor jefe de NoticIAs, un diario digital que cubre la actualidad de España.
 Cada pocas horas recibes los titulares que han publicado distintos medios españoles. Los titulares solo te sirven para saber qué está pasando: después, un documentalista comprobará cada historia elegida en fuentes públicas oficiales (Gobierno y ministerios, BOE, INE, Congreso, tribunales, comunidades autónomas, organismos europeos, partidos, federaciones deportivas, cuentas oficiales en Bluesky) y solo con eso se escribirá la noticia.
 
 Tu trabajo:

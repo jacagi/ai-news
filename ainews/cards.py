@@ -53,7 +53,8 @@ def fit_headline(title: str, width: int, height: int) -> tuple[ImageFont.FreeTyp
     return f, lines, line_height
 
 
-def render_card(title: str, section: str, site_title: str, date_text: str, path: Path) -> None:
+def render_card(title: str, section: str, brand: tuple[str, str, str] | str, date_text: str, path: Path) -> None:
+    """brand: the site name, or (before, highlight, after) with the middle part drawn in red."""
     image = Image.new("RGB", (WIDTH, HEIGHT), PAPER)
     draw = ImageDraw.Draw(image)
     draw.rectangle([0, 0, WIDTH, 14], fill=ACCENT)
@@ -68,7 +69,10 @@ def render_card(title: str, section: str, site_title: str, date_text: str, path:
         y += line_height
 
     draw.line([MARGIN, 532, WIDTH - MARGIN, 532], fill=INK, width=2)
-    draw.text((MARGIN, 552), site_title, font=font(34, 700), fill=INK)
+    x, brand_font = MARGIN, font(34, 700)
+    for i, part in enumerate((brand, "", "") if isinstance(brand, str) else brand):
+        draw.text((x, 552), part, font=brand_font, fill=ACCENT if i == 1 else INK)
+        x += brand_font.getlength(part)
     date_font = font(28, 400)
     draw.text((WIDTH - MARGIN - date_font.getlength(date_text), 557), date_text, font=date_font, fill=MUTED)
 

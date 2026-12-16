@@ -14,7 +14,7 @@ from .store import Source
 
 log = logging.getLogger(__name__)
 
-SYSTEM = """Eres redactor de AI News España, un diario digital escrito en español de España.
+SYSTEM = """Eres redactor de NoticIAs, un diario digital escrito en español de España.
 Recibes un dossier de documentación elaborado a partir de fuentes públicas oficiales (con la URL de cada dato) y la lista numerada de esas fuentes. Escribe una noticia ORIGINAL basada solo en el dossier.
 
 Reglas de veracidad (las más importantes):

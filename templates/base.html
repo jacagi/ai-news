@@ -7,7 +7,7 @@
   <meta name="description" content="{% block description %}{{ site.tagline }}{% endblock %}">
   <link rel="stylesheet" href="{{ url('/static/style.css') }}">
   <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="{{ url('/feed.xml') }}">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b3261e'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Georgia,serif' font-weight='700'>AI</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b3261e'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Georgia,serif' font-weight='700'>IA</text></svg>">
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -17,7 +17,7 @@
       <a class="feed-link" href="{{ url('/feed.xml') }}">RSS</a>
     </div>
     <div class="wrap">
-      <a class="brand" href="{{ url('/') }}">{{ site.title }}</a>
+      <a class="brand" href="{{ url('/') }}" aria-label="{{ site.title }}">{{ brand[0] }}<span class="brand-ia">{{ brand[1] }}</span>{{ brand[2] }}</a>
       <p class="tagline">{{ site.tagline }}</p>
     </div>
     <nav class="sections" aria-label="Secciones">
