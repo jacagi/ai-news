@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 _site/
+_sample/
 .env
 .desk/
 .claude/settings.local.json
