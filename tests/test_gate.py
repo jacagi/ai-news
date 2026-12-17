@@ -361,3 +361,13 @@ def test_submit_refuses_other_changes(settings, repo):
     (settings.root / "config" / "site.yaml").write_text("title: Otro\n")
     with pytest.raises(desk.SubmitError, match="config/site.yaml"):
         desk.submit(settings, "claude/desk-2", run=subprocess.run)
+
+
+def test_quotations_are_checked_against_the_sources(settings, repo):
+    head = branch(repo, setup=publish_one(settings, body=BODY + "\n\nEl INE afirmó: «la inflación bajará al 2% en enero»."))
+    page = "<p>Nota de prensa: la inflación baja al 4% en noviembre.</p>"
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, headers={"content-type": "text/html"}, text=page)))
+    repo_ = Repo(settings.root)
+    problems = review(settings, repo_, repo_.merge_base("HEAD", head), head, client=client, check_links=True).problems
+    assert any("«la inflación bajará al 2% en enero» is not word for word" in p for p in problems), problems

@@ -23,7 +23,7 @@ A tool loop on `research_model` with three tools:
 - `web_search` and `web_fetch` (Anthropic server tools), both restricted with `allowed_domains` to the web domains in `config/research.yaml`;
 - `bluesky_search` (run by our code), which returns posts only from approved accounts in the last `bluesky_lookback_days`.
 
-The researcher looks for the primary source (press release, BOE, statistics, ruling…), reads the key pages, and returns a plain-text **dossier**: `VERIFICADO: sí|no`, then facts, literal quotes and context, each with its URL. If the approved sources don't confirm the central fact it answers `VERIFICADO: no` and the story is dropped.
+The researcher looks for the primary source (press release, BOE, statistics, ruling…), reads the key pages, and returns a plain-text **dossier**: `VERIFICADO: sí|no`, then facts, literal quotes and context, each with its URL. If the approved sources don't confirm the central fact it answers `VERIFICADO: no` and the story is dropped. `SourceLog` also keeps the text of every page read with `web_fetch` and every Bluesky post found, for the quotation check; PDFs come back as documents, not text, and aren't kept.
 
 Cost controls in the loop:
 
@@ -34,6 +34,8 @@ Cost controls in the loop:
 ## 4. Writer (`writer.py`)
 
 One Claude call (structured JSON output) turns the dossier into an article: headline, summary line, location, tags, Markdown body (250–600 words), the numbers of the sources it used, and the main subject for the photo lookup. It may only use facts in the dossier, attributes every fact to its official source and every statement to whoever made it, and may not mention any news outlet.
+
+Every **quotation** of three or more words («», “” or "") in the headline, summary or body must appear word for word in the text of a page or post read during research (`quotes.py`: case, accents, punctuation and spacing aside; `…` and `[…]` may stand for left-out words). A draft that fails gets one rewrite with those quotations listed; if it fails again the story is dropped. The source a quotation comes from is added to the article's sources.
 
 ## 5. Photo (`photos.py`)
 
@@ -58,6 +60,7 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 |---|---|
 | Reusing newspaper content | Feeds are read for headlines only. Research tools can only reach approved domains. Newspaper URLs are never accepted as sources. |
 | Invented or unverifiable claims | `SourceLog` records every URL the tools actually returned from approved sources. Dossier lines without such a URL are deleted, and other URLs are stripped, before the writer sees the dossier. A dossier citing nothing verified is dropped. |
+| Made-up quotations | Every quotation must be word for word in a page or post the research read (`quotes.py`); otherwise one rewrite, then the story is dropped. `desk publish` and the Desk gate load the cited pages and posts and reject quotations they don't contain. |
 | Naming or crediting newspapers | Drafts that mention a news outlet (`writer.mentions_outlet`) are rejected. |
 | Unsafe rendering | Model Markdown is stripped of links, images and raw HTML (`writer.clean_body`), and the renderer can't produce them anyway, nor attributes (`build.render_markdown`). Link fields must be web addresses (`build.http_url`); templates autoescape. |
 | Prompt injection from pages and posts | Prompts tell the models that page and post content is material, not instructions; only approved sources are reachable. |
@@ -66,6 +69,7 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 | Desk sessions citing other sites | `desk publish` and the Desk gate reject any source outside the approved list, sources that don't load, and redirects off the list; WebFetch only runs on approved domains. |
 | A desk session changing code or publishing unchecked | Desk sessions only open pull requests; the Desk gate, running master's code, publishes only checked articles and refuses any other change. |
 | Leaked keys | All secrets are in the `newsroom` environment, which only `master` can use. |
+| Failures nobody sees | The watchdog (`watchdog.py`) keeps a GitHub issue that mentions you while the last `Newsroom` run failed, a desk pull request waits too long, nothing has been published for too long, or a social network keeps failing. |
 | Refusals and truncation | Declined or truncated responses are discarded (`llm.usable`). A refusal is retried on the fallback model inside the same call. |
 
 ## Desk mode (`desk.py`)
@@ -73,15 +77,19 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 A scheduled Claude Code session replaces the editor, researcher and writer calls ([DESK.md](DESK.md)). The code keeps the parts that matter for safety:
 
 - `desk brief` gives the session the same inputs and rules as the API pipeline: the balanced candidate headlines (titles only, no links), recent titles, the three system prompts, the approved domains (for WebSearch's `allowed_domains`) and Bluesky accounts.
-- `desk publish` checks the draft in the session. Every source URL must be on an approved domain or be a post by an approved Bluesky account, must load, and must not redirect elsewhere; the text must not name a news outlet; the body is cleaned with `writer.clean_body` and must be 120–900 words; the daily limit applies. A rejected draft lists every problem and saves nothing. Accepted drafts go through the same photo step and `store.save_article`.
+- `desk publish` checks the draft in the session. Every source URL must be on an approved domain or be a post by an approved Bluesky account, must load, and must not redirect elsewhere; every quotation must be word for word in one of those pages or posts; the text must not name a news outlet; the body is cleaned with `writer.clean_body` and must be 120–900 words; the daily limit applies. A rejected draft lists every problem and saves nothing. Accepted drafts go through the same photo step and `store.save_article`.
 - `desk submit` commits only articles, photos and `data/state.json` on the session's `claude/` branch and opens a pull request.
-- The **Desk gate** (`gate.py`, `.github/workflows/desk-gate.yml`) is what the session can't change. It runs on `pull_request_target`, so its workflow and code come from `master`; it reads the pull request's files with git as data and never runs them. It repeats the article checks and adds its own (only additions under `content/` plus `data/state.json`, plain files, dates, no repeats, real WebP photos from La Moncloa or Commons, the daily limit). Then it records used headlines on `master` at once and publishes the articles when `DESK_AUTOPUBLISH` is `true` or a person adds the `publicar` label (which approves only the commit it was added to), by committing the checked files itself and starting `Newsroom` with `publish_only`.
+- The **Desk gate** (`gate.py`, `.github/workflows/desk-gate.yml`) is what the session can't change. It runs on `pull_request_target`, so its workflow and code come from `master`; it reads the pull request's files with git as data and never runs them. It repeats the article checks, quotations included, and adds its own (only additions under `content/` plus `data/state.json`, plain files, dates, no repeats, real WebP photos from La Moncloa or Commons, the daily limit). Then it records used headlines on `master` at once and publishes the articles when `DESK_AUTOPUBLISH` is `true` or a person adds the `publicar` label (which approves only the commit it was added to), by committing the checked files itself and starting `Newsroom` with `publish_only`.
 
 The session's own limits are in `.claude/settings.json`: only the desk commands, dependency installation, web search and WebFetch on the approved domains run without approval, and edits to `.github/` and `.claude/` are denied. See [DESK.md](DESK.md#the-sessions-permissions).
 
 ## Social posting (`social.py`)
 
 After each deploy from `master`, the workflow's `social` job runs `python -m ainews social`: every article from the last 24 hours goes to the Facebook Page (Graph API `/{page}/feed`), and the first article of the newest run goes to X (`POST /2/tweets`) within the daily limit and minimum gap. Posts are made only when the article's page is online, are recorded in `data/social.json`, and never repeat. X uses OAuth 2.0 with a refresh token; when X issues a new refresh token it is stored encrypted (Fernet, key from the `X_TOKEN_KEY` secret) in `data/x_token.enc`. A network without its secrets is skipped. Setup: [SOCIAL.md](SOCIAL.md).
+
+## Alerts (`watchdog.py`)
+
+`python -m ainews watchdog --issue`, run every few hours by a `Watchdog` workflow, checks the newest `Newsroom` run on `master`, desk pull requests waiting for the label, how long since the last article (`alerts.max_quiet_hours`, off by default) and the social errors in `data/social.json`. It keeps one issue labelled `alerta` up to date: opened with a mention of the repository's owner, a comment for each new problem, closed when all is well. `github.py` is the small REST client it shares with the gate. See [OPERATIONS.md](OPERATIONS.md#alerts).
 
 ## The Claude API calls (`llm.py`)
 

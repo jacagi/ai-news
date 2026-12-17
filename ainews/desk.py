@@ -21,6 +21,7 @@ import logging
 import re
 import subprocess
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -28,8 +29,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import editor, researcher, writer
-from .bluesky import Bluesky
+from . import editor, quotes, researcher, writer
+from .bluesky import Bluesky, post_text
 from .config import Settings
 from .feeds import fetch_all
 from .photos import PhotoFinder
@@ -137,6 +138,10 @@ def brief(settings: Settings, now: datetime | None = None) -> str:
         "`bluesky_search` means `python -m ainews desk bluesky`. The dossier is your own notes. Never open the "
         "newspapers' sites, their feed links, or any page outside the approved list: the session's permissions only "
         "let WebFetch open approved domains, and any other page would wait for an approval that never comes.",
+        "`desk publish` and the gate check every quotation of three or more words («», “” or \"\") against the text "
+        "of the draft's sources, word for word. WebFetch shows you a processed version of a page, so copy quotations "
+        "from it only when it gives them literally; otherwise report them without quotation marks. PDFs can't be "
+        "checked, so they can't back a quotation.",
         "## Rules: choosing stories (editor)",
         editor.SYSTEM,
         "## Rules: research (documentalista)",
@@ -163,17 +168,29 @@ def _source_for(settings: Settings, url: str, title: str) -> Source | None:
     return Source(name=web.name, title=clean_title(title, url), url=url) if web else None
 
 
-def _link_problem(client: httpx.Client, settings: Settings, url: str) -> str | None:
+def _load(client: httpx.Client, settings: Settings, url: str) -> tuple[str | None, str | None]:
+    """(text, problem) for a source URL: its readable text, if any, and why it can't be cited, if so."""
+    if _BSKY_POST.match(url):
+        try:
+            text = post_text(client, url)
+        except (httpx.HTTPError, ValueError) as exc:  # ValueError: an answer that isn't JSON
+            return None, f"{url} could not be loaded ({exc.__class__.__name__})"
+        return (text, None) if text else (None, f"{url} is not a post of that account")
     try:
         response = client.get(url)
     except httpx.HTTPError as exc:
-        return f"{url} could not be loaded ({exc.__class__.__name__})"
+        return None, f"{url} could not be loaded ({exc.__class__.__name__})"
     if response.status_code >= 400:
-        return f"{url} returned HTTP {response.status_code}"
+        return None, f"{url} returned HTTP {response.status_code}"
     final = str(response.url)
     if final != url and not _source_for(settings, final, ""):
-        return f"{url} redirects to {final}, which is not an approved source"
-    return None
+        return None, f"{url} redirects to {final}, which is not an approved source"
+    kind = response.headers.get("content-type", "").lower()
+    if "pdf" in kind or urlparse(final).path.lower().endswith(".pdf"):
+        return None, None
+    if "html" in kind or "xml" in kind:
+        return quotes.html_to_text(response.text), None
+    return (response.text, None) if kind.startswith("text/") or not kind else (None, None)
 
 
 def http_client(settings: Settings) -> httpx.Client:
@@ -199,23 +216,44 @@ def text_problems(settings: Settings, title: str, dek: str, body: str, category:
     return problems
 
 
-def source_problems(settings: Settings, entries: list[tuple[str, str]], client: httpx.Client | None,
-                    check_links: bool) -> tuple[list[Source], list[str]]:
-    """Approved Sources for (url, title) pairs, and the problems with them."""
-    problems: list[str] = []
-    sources: list[Source] = []
+@dataclass
+class SourceCheck:
+    sources: list[Source]
+    problems: list[str]
+    checked: bool = False  # the links were loaded
+    texts: dict[str, str] = field(default_factory=dict)  # URL -> readable text
+    unreadable: list[str] = field(default_factory=list)  # loaded, but not text (PDFs)
+
+    def quote_problems(self, title: str, dek: str, body: str) -> list[str]:
+        """Quotations in the article that aren't word for word in any source (only when links were loaded)."""
+        if not self.checked:
+            return []
+        return quotes.problems(quotes.Checker(self.texts).unverified([title, dek, body]), self.unreadable)
+
+
+def check_sources(settings: Settings, entries: list[tuple[str, str]], client: httpx.Client | None,
+                  check_links: bool) -> SourceCheck:
+    """Approved Sources for (url, title) pairs, the problems with them and, if loaded, their text."""
+    result = SourceCheck([], [], checked=check_links)
     for url, title in entries:
         source = _source_for(settings, url, title)
         if not source:
-            problems.append(f"{url or '(empty URL)'} is not from an approved source")
-        elif source.url not in [s.url for s in sources]:
-            sources.append(source)
-    if not sources:
-        problems.append("no approved sources")
-    if check_links and sources:
+            result.problems.append(f"{url or '(empty URL)'} is not from an approved source")
+        elif source.url not in [s.url for s in result.sources]:
+            result.sources.append(source)
+    if not result.sources:
+        result.problems.append("no approved sources")
+    if check_links and result.sources:
         client = client or http_client(settings)
-        problems += [p for s in sources if (p := _link_problem(client, settings, s.url))]
-    return sources, problems
+        for source in result.sources:
+            text, problem = _load(client, settings, source.url)
+            if problem:
+                result.problems.append(problem)
+            elif text:
+                result.texts[source.url] = text
+            else:
+                result.unreadable.append(source.url)
+    return result
 
 
 def validate(settings: Settings, draft: dict, client: httpx.Client | None = None, check_links: bool = True) -> Article:
@@ -227,8 +265,8 @@ def validate(settings: Settings, draft: dict, client: httpx.Client | None = None
     tags = [str(t).strip() for t in draft.get("tags") or [] if str(t).strip()][:6]
     problems = text_problems(settings, title, dek, body, category, tags)
     entries = [(str(e.get("url", "")).strip(), str(e.get("title", ""))) for e in draft.get("sources") or []]
-    sources, more = source_problems(settings, entries, client, check_links)
-    problems += more
+    check = check_sources(settings, entries, client, check_links)
+    problems += check.problems + check.quote_problems(title, dek, body)
     bad_ids = [str(i) for i in draft.get("item_ids") or [] if not ITEM_ID.fullmatch(str(i))]
     if bad_ids:
         problems.append(f"item_ids must be headline ids from the brief, not {bad_ids}")
@@ -237,7 +275,7 @@ def validate(settings: Settings, draft: dict, client: httpx.Client | None = None
     return Article(
         title=title, dek=dek, body=body, category=category, date=datetime.now(timezone.utc),
         slug=make_slug(title), tags=tags, location=str(draft.get("location", "")).strip(),
-        sources=sources, model=str(draft.get("model", "")).strip() or "Claude Code",
+        sources=check.sources, model=str(draft.get("model", "")).strip() or "Claude Code",
     )
 
 

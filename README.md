@@ -8,7 +8,7 @@ Each run of the newsroom:
 1. reads the **headlines** of Spanish news outlets, only to learn what is happening;
 2. has Claude **pick** the stories that official sources can confirm;
 3. **researches** each story only in approved public sources (Government and ministries, BOE, INE, Parliament, courts, regional governments, EU bodies, parties, official Bluesky accounts and others);
-4. **writes** an original article from that research, citing and linking every source;
+4. **writes** an original article from that research, citing and linking every source, with every quotation checked word for word against the source it comes from;
 5. adds a **real, credited photo** when a properly licensed one exists, or a labelled section illustration;
 6. commits the article, **publishes** the static site on GitHub Pages and **shares** it on Facebook and X.
 
@@ -83,6 +83,7 @@ python -m http.server -d _site 8000
 python -m ainews all --base-url https://example.org   # run, then build
 python -m ainews desk brief                       # desk mode: see docs/DESK.md
 python -m ainews social --dry-run                 # show what would be posted (docs/SOCIAL.md)
+GH_TOKEN=… GITHUB_REPOSITORY=owner/repo python -m ainews watchdog   # what needs attention (docs/OPERATIONS.md#alerts)
 ```
 
 `-v` turns on debug logging. Every Claude call logs its tokens, searches, fetches and an estimated cost; each run ends with `Run: N of M stories published, estimated cost $X`.
@@ -130,11 +131,14 @@ ainews/                 the newsroom and the site builder (Python package)
   researcher.py         Claude researches a story in approved sources; dossier + verified URLs
   bluesky.py            Bluesky search limited to approved accounts
   writer.py             Claude writes the article from the dossier
+  quotes.py             checks that every quotation is word for word in a source
   photos.py             find, check the licence of, download and resize a photo
   pipeline.py           runs the steps above for one newsroom run (API mode)
   desk.py               commands for a Claude Code session doing the same work (desk mode)
   gate.py               the Desk gate: checks a desk pull request as data and publishes it
   social.py             posts new articles to Facebook and X
+  watchdog.py           finds what needs a person and keeps the alert issue
+  github.py             small GitHub REST client for the gate and the watchdog
   llm.py                Claude API wrapper: defaults, streaming, usage and cost logging
   store.py              articles as Markdown with YAML front matter; slugs
   build.py              renders the static site with Jinja2
@@ -146,7 +150,7 @@ config/                 site, feeds and approved sources
 content/articles/       published articles (YYYY/MM/DD-slug.md), committed by the bot
 content/images/         downloaded photos (WebP), committed by the bot
 data/state.json         used headlines, committed by the bot
-data/social.json        articles already posted to each network
+data/social.json        articles already posted to each network, and each network's last failure
 data/x_token.enc        X refresh token, encrypted with the X_TOKEN_KEY secret
 templates/              Jinja2 templates for every page, the RSS feed and the sitemap
 static/                 stylesheet and the section illustrations (static/illustrations/*.svg)
@@ -167,7 +171,7 @@ docs/                   architecture and operations notes
 python -m pytest -q
 ```
 
-The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected), the research budget, cost estimates, photo licensing, cards, slugs, the desk commands' checks, and social posting (limits, OAuth 2.0 token rotation, the X login flow).
+The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected, made-up quotations rewritten or dropped, safe rendering), the research budget, cost estimates, photo licensing, cards, slugs, the desk commands' and the Desk gate's checks, social posting (limits, OAuth 2.0 token rotation, the X login flow, recorded failures) and the watchdog.
 
 Python 3.12 runs in CI; 3.13 works locally.
 

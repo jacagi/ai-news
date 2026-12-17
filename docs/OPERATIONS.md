@@ -40,6 +40,7 @@ In **Actions → Newsroom**, open a run and the `update` job's **Write new artic
 - `Not verified (…)`: the reason a story was dropped.
 - `Research '…': R rounds, S searches, F fetches, ~$X`.
 - `Dossier for '…'`: the research notes the writer received.
+- `Draft quotes words that aren't in the sources, rewriting: …`: a quotation wasn't word for word in a page or post read during research, so the writer got one more try; `… still quotes … skipping` means the story was dropped.
 - `Photo for '…': URL (credit)`.
 - `Run: N of M stories published, estimated cost $X`.
 
@@ -51,6 +52,52 @@ Desk pull requests show the Desk gate's verdict as a comment; a rejected one als
 
 The `social` job logs `Facebook: posted …`, `X: posted …`, `Not posting … yet: the page is not online`, or why a network was skipped.
 
+## Alerts
+
+The **watchdog** (`python -m ainews watchdog`, [ainews/watchdog.py](../ainews/watchdog.py)) looks for what needs a person:
+
+- the newest finished `Newsroom` run on `master` failed (writing, build, deploy or social posting);
+- a desk pull request has waited `review_wait_hours` (12) for the `publicar` label;
+- no new article for `max_quiet_hours` (0 = off; set it once the engine runs, for example 12 for desk mode at two articles a day);
+- posting to Facebook or X fails: `data/social.json` keeps each network's last error until a post works.
+
+With `--issue` it keeps one issue, **Alertas de NoticIAs** (label `alerta`): it opens it mentioning you, so GitHub notifies you by email or in the app, comments when a new problem appears (not again for the same one), and closes it when everything is fine. The settings are under `alerts:` in `config/site.yaml`.
+
+It runs from a workflow that you add yourself, since Claude sessions can't edit `.github/` in this repository. On GitHub: **Add file → Create new file**, name it `.github/workflows/watchdog.yml`, paste this and commit to `master`:
+
+```yaml
+name: Watchdog
+
+# Opens an issue when NoticIAs needs attention and closes it when all is well (ainews/watchdog.py).
+on:
+  schedule:
+    - cron: "41 */3 * * *"   # every 3 hours
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m ainews watchdog --issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+Then **Actions → Watchdog → Run workflow** once to try it. Without problems it does nothing. It costs no API calls: the repository is public, so the Actions minutes are free.
+
 ## Troubleshooting
 
 **Scheduled API runs don't start.** The workflow has no schedule unless you add one. If you do: GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity. Check **Actions → Newsroom** for runs with the event "schedule".
@@ -61,7 +108,9 @@ The `social` job logs `Facebook: posted …`, `X: posted …`, `Not posting … 
 
 **A desk pull request is waiting.** Review mode: add the label `publicar` to publish it or close it to drop it. If the branch got new commits after you added it, add it again. Set the variable `DESK_AUTOPUBLISH` to `true` to stop waiting for the label.
 
-**Social posts fail.** See the troubleshooting notes in [SOCIAL.md](SOCIAL.md): Facebook Page tokens stop working after a password change; an X refresh token that has been revoked needs `python -m ainews social x-login` again.
+**A story was dropped for a quotation, or `desk publish` rejects one.** Every quotation of three or more words («», “” or "") in the headline, summary or body must appear word for word in a cited page or post (case, accents and punctuation aside; `…` or `[…]` may stand for left-out words). PDFs can't be checked, so they can't back a quotation. Report the statement without quotation marks, or quote the source exactly.
+
+**Social posts fail.** The watchdog's issue names the network and its error. See the troubleshooting notes in [SOCIAL.md](SOCIAL.md): Facebook Page tokens stop working after a password change; an X refresh token that has been revoked needs `python -m ainews social x-login` again.
 
 **A run fails at "Configure Pages".** Pages must be enabled with **Source: GitHub Actions**.
 
