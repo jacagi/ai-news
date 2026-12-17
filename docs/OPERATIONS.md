@@ -183,6 +183,8 @@ GoatCounter sets no cookies and keeps only aggregate counts (pages, referring si
 
 **A desk session published but the site didn't change.** Check that the merge into `master` happened (the session's last message, and the commits on `master`) and that a `Newsroom` run with the event "push" followed.
 
+**Every pull request shows a failed `Desk gate` run ("Startup failure").** Since 2 December 2026 GitHub blocks `pull_request_target`, the gate's trigger, in public repositories unless an Actions policy allows it. Until it is allowed, the gate never starts, so desk pull requests are never checked or published. To allow it for the gate only, see [DESK.md](DESK.md#turning-it-on), step 2. Once it is allowed, other pull requests show the gate as skipped.
+
 **A desk pull request was rejected.** Its comment lists every problem. Common ones: a source outside the approved list, a link that no longer loads, the daily limit, or a change outside `content/` and `data/state.json`. Nothing was published; the session's next run starts again from `master`.
 
 **A desk pull request is waiting.** Review mode: add the label `publicar` to publish it or close it to drop it. If the branch got new commits after you added it, add it again. Set the variable `DESK_AUTOPUBLISH` to `true` to stop waiting for the label.
