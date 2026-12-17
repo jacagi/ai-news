@@ -59,3 +59,35 @@ def test_state_prune(tmp_path):
     state.save()
     reloaded = State(tmp_path / "state.json")
     assert reloaded.is_used("new") and not reloaded.is_used("old")
+
+
+def test_corrections_and_review_round_trip(tmp_path):
+    from ainews.store import Correction
+    a = _article()
+    a.reviewed = True
+    a.corrections = [Correction(datetime(2026, 12, 16, 8, 0, tzinfo=timezone.utc), "Texto: con dos puntos.",
+                                "rectificacion", "Una asociación")]
+    save_article(tmp_path, a)
+    [b] = load_all(tmp_path)
+    assert b.reviewed is True and b.corrections == a.corrections
+    assert b.updated == datetime(2026, 12, 16, 8, 0, tzinfo=timezone.utc)
+    assert _article().updated == _article().date  # no corrections: its date
+
+
+def test_hand_written_front_matter(tmp_path):
+    from ainews.store import parse_article
+    raw = ("---\ntitle: Título\ncategory: espana\nslug: titulo\ndate: 2026-12-15T09:30:00+01:00\n"
+           "reviewed: yes please\ncorrections:\n- date: 2026-12-16\n  text: Se corrige la cifra.\n---\n\nCuerpo.\n")
+    a = parse_article(raw)
+    assert a.date == datetime(2026, 12, 15, 8, 30, tzinfo=timezone.utc)
+    assert a.corrections[0].date == datetime(2026, 12, 16, tzinfo=timezone.utc) and a.corrections[0].kind == "correccion"
+    assert a.reviewed is False  # only `true` counts
+
+
+def test_bad_corrections_are_refused():
+    import pytest
+    from ainews.store import parse_article
+    head = "---\ntitle: T\ncategory: espana\nslug: t\ndate: '2026-12-15T09:30:00+00:00'\ncorrections:\n"
+    for entry in ("- text: sin fecha\n", "- date: 2026-12-16\n", "- date: 2026-12-16\n  text: x\n  kind: nota\n", "- solo texto\n"):
+        with pytest.raises(ValueError):
+            parse_article(head + entry + "---\n\nCuerpo.\n")

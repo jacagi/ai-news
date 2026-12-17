@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import shutil
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import markdown
@@ -88,7 +89,8 @@ class SiteBuilder:
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
         self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name,
                                 card_path=self.card_path, illustration=self.illustration,
-                                brand=brand_parts(settings.title))
+                                brand=brand_parts(settings.title), mailto=self.mailto,
+                                goatcounter=self.goatcounter_code())
         # Section illustrations (tools/illustrations.py), shown when an article has no photo.
         folder = settings.root / "static" / "illustrations"
         self.illustrations: dict[str, list[str]] = {}
@@ -114,6 +116,22 @@ class SiteBuilder:
         if not options:
             return None
         return options[int(hashlib.sha1(article.slug.encode()).hexdigest(), 16) % len(options)]
+
+    def mailto(self, subject: str = "", body: str = "") -> str:
+        """A link that opens an email to the site's contact address, or "" when there is none."""
+        email = self.s.publisher.email
+        if not email:
+            return ""
+        query = "&".join(f"{k}={quote(v)}" for k, v in (("subject", subject), ("body", body)) if v)
+        return f"mailto:{email}" + (f"?{query}" if query else "")
+
+    def goatcounter_code(self) -> str:
+        code = self.s.analytics.goatcounter.lower()
+        if code and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", code):
+            log.warning("analytics.goatcounter in config/site.yaml should be the site code, like "
+                        "'noticias' for noticias.goatcounter.com; got %r, so analytics stay off", code)
+            return ""
+        return code
 
     def category_name(self, slug: str) -> str:
         cat = self.s.category(slug)
@@ -169,6 +187,12 @@ class SiteBuilder:
                 self.write(alias, "redirect.html", target=article.url_path)
 
         self.write("/acerca/", "about.html", now=now, active="acerca")
+        corrections = sorted(((c, a) for a in articles for c in a.corrections), key=lambda pair: pair[0].date,
+                             reverse=True)
+        self.write("/aviso-legal/", "legal.html", now=now, active=None, corrections=corrections)
+        if not self.s.publisher.email:
+            log.warning("No publisher email in config/site.yaml: the legal page can't tell readers where to send "
+                        "corrections or rectifications (docs/OPERATIONS.md#corrections)")
         self.write("/404.html", "404.html", now=now, active=None)
         self.write("/feed.xml", "feed.xml", articles=articles[:50], now=now)
         self.write("/sitemap.xml", "sitemap.xml", articles=articles, now=now)

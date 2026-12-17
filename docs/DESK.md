@@ -71,7 +71,7 @@ python -m ainews desk submit --branch claude/…       # commit, push, open the 
 
 - the pull request only **adds** articles and photos and updates `data/state.json`: changing code, configuration, workflows or a published article is refused;
 - every file is a plain file (no links or submodules) of a sensible size;
-- every article passes the same checks as `desk publish` (sources approved and loading, quotations word for word in them, no outlet names, length, section), its body has no links or HTML, its file name matches its date and slug, it is from the last day and a half, isn't already published and doesn't repeat a recent headline;
+- every article passes the same checks as `desk publish` (sources approved and loading, quotations word for word in them, no outlet names, length, section), its body has no links or HTML, its file name matches its date and slug, it is from the last day and a half, isn't already published and doesn't repeat a recent headline, and it doesn't set `reviewed` or `corrections` (the gate records reviews itself);
 - every photo is a real WebP image used by an article, from La Moncloa (credited to Pool Moncloa) or Wikimedia Commons, and its links point there;
 - `data/state.json` only adds headline ids (and drops old ones);
 - the daily limit.
@@ -82,8 +82,8 @@ Then:
 |---|---|
 | Any problem | Comments the list, closes the pull request, fails (GitHub emails you). Nothing is published. |
 | Only skipped headlines | Records them on `master`, closes the pull request, deletes the branch. |
-| Articles, review mode (default) | Records the headlines at once, adds a comment and waits. Add the label **`publicar`** to publish, or close the pull request to drop it. The label approves the commit it was added to: if the branch gets new commits, the gate checks again, takes the label off and waits for it again. |
-| Articles, `DESK_AUTOPUBLISH` = `true` | Commits the checked files to `master`, closes the pull request with links, deletes the branch, and starts `Newsroom` to build, deploy and post. |
+| Articles, review mode (default) | Records the headlines at once, adds a comment and waits. Add the label **`publicar`** to publish, or close the pull request to drop it. The label approves the commit it was added to: if the branch gets new commits, the gate checks again, takes the label off and waits for it again. Articles published this way say "revisada por una persona", so add the label only after reading them. |
+| Articles, `DESK_AUTOPUBLISH` = `true` | Commits the checked files to `master`, closes the pull request with links, deletes the branch, and starts `Newsroom` to build, deploy and post. These articles say they had no human review. |
 
 Review mode is the default. Once you trust the output, set the repository variable `DESK_AUTOPUBLISH` to `true` (Settings → Secrets and variables → Actions → Variables) and articles publish on their own.
 

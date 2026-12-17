@@ -57,6 +57,16 @@ social:
   x_min_gap_hours: 6              # minimum time between two X posts
   x_max_age_hours: 8              # only stories younger than this are posted to X
 
+# Shown on the legal page, /aviso-legal/ (docs/OPERATIONS.md#corrections). Both are public:
+# use an address made for the site. Without an email, readers have nowhere to send
+# corrections or rectifications, and the build says so.
+publisher:
+  name: ""                        # person or organisation responsible for the site
+  email: ""                       # for corrections, rectification and privacy requests
+
+analytics:                        # docs/OPERATIONS.md#analytics
+  goatcounter: ""                 # GoatCounter code ("noticias" for noticias.goatcounter.com); empty = off
+
 alerts:                           # the watchdog's GitHub issue (docs/OPERATIONS.md#alerts)
   review_wait_hours: 12           # a desk pull request has waited this long for the `publicar` label
   max_quiet_hours: 0              # no new article for this long; 0 = off. Set it once the engine runs

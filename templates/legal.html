@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set email = site.publisher.email %}
+{% block title %}Aviso legal y correcciones · {{ site.title }}{% endblock %}
+{% block description %}Quién edita {{ site.title }}, cómo pedir una corrección o ejercer el derecho de rectificación, y qué datos se recogen.{% endblock %}
+{% block content %}
+<article class="story legal">
+  <header class="story-head"><h1>Aviso legal y correcciones</h1></header>
+  <div class="story-body">
+    <h2 id="responsable">Quién edita {{ site.title }}</h2>
+    <p>{{ site.title }} es un medio digital automatizado: sus noticias las redacta inteligencia artificial a partir de fuentes públicas y oficiales. <a href="{{ url('/acerca/') }}">Cómo funciona</a>.</p>
+    {% if site.publisher.name or email %}
+    <ul>
+      {% if site.publisher.name %}<li>Responsable: {{ site.publisher.name }}</li>{% endif %}
+      {% if email %}<li>Contacto: <a href="{{ mailto() }}">{{ email }}</a></li>{% endif %}
+    </ul>
+    {% endif %}
+
+    <h2 id="ia">Contenido generado por inteligencia artificial</h2>
+    <p>Todos los textos de este sitio (titulares, entradillas y noticias) están generados por inteligencia artificial, y cada noticia lo indica junto al titular. Se publican sin revisión humana previa, salvo las noticias que indican que una persona las revisó. Pueden contener errores: cada noticia enlaza las fuentes en las que se basa.</p>
+
+    <h2 id="correcciones">Correcciones</h2>
+    {% if email %}
+    <p>Si encuentras un error, escríbenos a <a href="{{ mailto('Error en una noticia') }}">{{ email }}</a> con el enlace de la noticia y lo que es incorrecto. Al pie de cada noticia hay también un enlace para avisarnos.</p>
+    {% endif %}
+    <p>Cuando confirmamos un error, corregimos la noticia y lo explicamos al principio del texto, con la fecha de la corrección. Todas las correcciones se recogen al final de esta página.</p>
+
+    <h2 id="rectificacion">Derecho de rectificación</h2>
+    <p>Si una noticia de este sitio se refiere a ti, o a una persona u organización a la que representas, y contiene hechos que consideras inexactos y que pueden causarte perjuicio, puedes ejercer el derecho de rectificación que regula la <a href="https://www.boe.es/eli/es/lo/1984/03/26/2/con" rel="noopener" target="_blank">Ley Orgánica 2/1984</a>:</p>
+    <ul>
+      <li>Envía tu rectificación por escrito{% if email %} a <a href="{{ mailto('Rectificación') }}">{{ email }}</a>{% endif %} en los siete días naturales siguientes a la publicación de la noticia, de forma que quede constancia de su fecha y de su recepción.</li>
+      <li>Indica tu nombre, cómo acreditas tu identidad o tu representación, el enlace de la noticia y el texto que quieres que se publique.</li>
+      <li>La rectificación debe limitarse a los hechos de la noticia, y su extensión no debe superar sustancialmente la de esta.</li>
+    </ul>
+    <p>Si se cumplen estos requisitos, publicaremos la rectificación íntegra y sin comentarios, al principio de la noticia, en los tres días siguientes a su recepción.</p>
+
+    <h2 id="privacidad">Privacidad y cookies</h2>
+    <p>Este sitio no usa cookies ni pide datos a sus lectores.</p>
+    <p>Está alojado en GitHub Pages: GitHub registra la dirección IP de las visitas por motivos de seguridad (<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection" rel="noopener" target="_blank">más información</a>, <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener" target="_blank">política de privacidad de GitHub</a>).</p>
+    {% if goatcounter %}
+    <p>Para saber cuántas personas leen cada página usamos GoatCounter, un servicio de estadísticas que no usa cookies ni guarda datos que identifiquen a los lectores: solo vemos cifras agregadas, como las páginas vistas, el sitio de procedencia, el navegador, el tamaño de pantalla y el país (<a href="https://www.goatcounter.com/help/privacy" rel="noopener" target="_blank">política de privacidad de GoatCounter</a>).</p>
+    {% endif %}
+    {% if email %}
+    <p>Si nos escribes, usaremos tu dirección y lo que nos envíes solo para responderte y atender tu petición. En esa misma dirección puedes pedir el acceso a esos datos, su rectificación o su supresión. También puedes reclamar ante la <a href="https://www.aepd.es/" rel="noopener" target="_blank">Agencia Española de Protección de Datos</a>.</p>
+    {% endif %}
+
+    <h2 id="registro">Registro de correcciones</h2>
+    {% if corrections %}
+    <ul class="corrections-log">
+      {% for c, a in corrections %}
+      <li><time datetime="{{ c.date.isoformat() }}">{{ c.date | date_es }}</time> · {{ 'Rectificación' if c.kind == 'rectificacion' else 'Corrección' }} en <a href="{{ url(a.url_path) }}#correcciones">{{ a.title }}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>Todavía no hay correcciones.</p>
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

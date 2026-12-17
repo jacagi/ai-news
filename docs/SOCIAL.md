@@ -60,6 +60,13 @@ New X apps must use OAuth 2.0 (OAuth 1.0a is disabled for new apps and is being 
 
 If the job logs `X: refreshing the token failed`, the refresh token has been revoked or has expired (for example, after months without posting): repeat step 4 and update `X_REFRESH_TOKEN`. A new `X_REFRESH_TOKEN` always takes priority over the stored one.
 
+## Saying it's automated
+
+Both accounts should say what they are, as the site does:
+
+- **Profile text.** Write in the bio of the X account and the description of the Facebook Page that the posts are news written by AI from official sources, for example: "Noticias de España redactadas por inteligencia artificial a partir de fuentes oficiales." Each post also says it (`(Redactada por IA)` on X, a full sentence on Facebook), and so does the headline card in the link preview.
+- **X's automated label.** X's automation rules ask bot accounts to show the "Automated" label and to be linked to the person's account that runs them. Log in to X as the site's account, then go to **Settings and privacy → Your account → Account information → Automation → Managing account**. Choose your own X account and confirm with its password. The profile then shows a robot icon and "Automated by @your-account". If there is no Automation option, X hasn't offered the label to the account yet; see X's help page "About automated account labels". Menu names change from time to time.
+
 ## Turning a network off
 
 Set `facebook: false` or `x: false` under `social:` in `config/site.yaml`, or delete its secrets.

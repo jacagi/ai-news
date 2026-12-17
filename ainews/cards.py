@@ -14,6 +14,7 @@ INK = (26, 26, 26)
 MUTED = (110, 106, 100)
 ACCENT = (179, 38, 30)  # --accent in static/style.css
 FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "SourceSerif4-Variable.ttf"
+AI_LABEL, AI_BADGE = "Redactada por", "IA"
 
 
 @lru_cache(maxsize=64)
@@ -60,6 +61,13 @@ def render_card(title: str, section: str, brand: tuple[str, str, str] | str, dat
     draw.rectangle([0, 0, WIDTH, 14], fill=ACCENT)
 
     draw.text((MARGIN, 62), section.upper(), font=font(28, 650), fill=ACCENT)
+    # The AI label travels with the card wherever the article is shared.
+    label_font, badge_font = font(26, 600), font(24, 700)
+    badge_width = badge_font.getlength(AI_BADGE) + 18
+    x = WIDTH - MARGIN - badge_width
+    draw.rounded_rectangle([x, 60, x + badge_width, 96], radius=5, fill=ACCENT)
+    draw.text((x + 9, 64), AI_BADGE, font=badge_font, fill=PAPER)
+    draw.text((x - 14 - label_font.getlength(AI_LABEL), 64), AI_LABEL, font=label_font, fill=INK)
 
     top, bottom = 120, 500
     f, lines, line_height = fit_headline(title, WIDTH - 2 * MARGIN, bottom - top)

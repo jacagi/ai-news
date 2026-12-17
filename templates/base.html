@@ -37,8 +37,11 @@
   <footer class="site-footer">
     <div class="wrap">
       <p><strong>{{ site.title }}</strong> es un medio automatizado: los artículos se redactan con inteligencia artificial a partir de fuentes públicas y oficiales, que se citan y enlazan en cada pieza.</p>
-      <p><a href="{{ url('/acerca/') }}">Cómo funciona</a> · <a href="{{ url('/feed.xml') }}">RSS</a> · <a href="{{ url('/sitemap.xml') }}">Mapa del sitio</a></p>
+      <p><a href="{{ url('/acerca/') }}">Cómo funciona</a> · <a href="{{ url('/aviso-legal/') }}">Aviso legal y privacidad</a> · <a href="{{ url('/aviso-legal/') }}#correcciones">Correcciones</a> · <a href="{{ url('/feed.xml') }}">RSS</a> · <a href="{{ url('/sitemap.xml') }}">Mapa del sitio</a></p>
     </div>
   </footer>
+  {% if goatcounter %}
+  <script data-goatcounter="https://{{ goatcounter }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  {% endif %}
 </body>
 </html>

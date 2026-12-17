@@ -4,7 +4,9 @@
   {% for cat in site.categories %}
   <url><loc>{{ abs_url('/seccion/' ~ cat.slug ~ '/') }}</loc></url>
   {% endfor %}
+  <url><loc>{{ abs_url('/acerca/') }}</loc></url>
+  <url><loc>{{ abs_url('/aviso-legal/') }}</loc></url>
   {% for a in articles %}
-  <url><loc>{{ abs_url(a.url_path) }}</loc><lastmod>{{ a.date.date().isoformat() }}</lastmod></url>
+  <url><loc>{{ abs_url(a.url_path) }}</loc><lastmod>{{ a.updated.date().isoformat() }}</lastmod></url>
   {% endfor %}
 </urlset>
