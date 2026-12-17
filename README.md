@@ -177,6 +177,14 @@ The tests use a fake Claude client and fake HTTP transports, so they cost nothin
 
 Python 3.12 runs in CI; 3.13 works locally.
 
+To see the design with content, before launch or after changing a template:
+
+```bash
+python tools/sample_site.py
+```
+
+It writes lorem ipsum articles to `_sample/` (never to `content/`) and builds the whole site there with relative links: open `_sample/site/index.html` in a browser.
+
 ## More documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how each step works and the safeguards that keep the site to official sources.

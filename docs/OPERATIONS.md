@@ -8,7 +8,7 @@ Until launch, `launched: false` in `config/site.yaml` keeps the site private in 
 - nothing is posted to Facebook or X;
 - articles are still written and saved in `content/` when you run the newsroom.
 
-To see the whole site before launch, build it on your computer:
+To see the design filled with lorem ipsum articles, run `python tools/sample_site.py` and open `_sample/site/index.html` in a browser (the articles stay in `_sample/`, apart from the real ones). To see the whole real site before launch, build it on your computer:
 
 ```bash
 python -m ainews build --full --base-url http://localhost:8000
