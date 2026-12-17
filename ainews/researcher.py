@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import httpx
@@ -39,6 +39,7 @@ Método:
 
 Reglas:
 - Anota solo lo que esté en las fuentes que has consultado, con su URL exacta.
+- Copia las citas literales solo de páginas que hayas abierto con web_fetch o de publicaciones de Bluesky, palabra por palabra: se comprueban contra el texto de la fuente y una cita que no aparezca tal cual no se puede publicar.
 - Las declaraciones de partidos, políticos, gobiernos o empresas son posiciones, no hechos: anótalas atribuidas ("X afirma que…").
 - Comprueba las fechas: descarta información antigua que no corresponda a lo ocurrido ahora.
 - Si las fuentes discrepan, anótalo.
@@ -92,6 +93,7 @@ _URL_RE = re.compile(r"https?://[^\s<>\"'\]\)»]+")
 class Dossier:
     text: str
     sources: list[Source]
+    texts: dict[str, str] = field(default_factory=dict)  # source URL -> text read, to check quotations
 
 
 TITLE_MAX = 140
@@ -124,6 +126,7 @@ class SourceLog:
         self.settings = settings
         self.by_url: dict[str, Source] = {}
         self.titled: set[str] = set()  # URLs whose title came from the tool, not a fallback
+        self.texts: dict[str, str] = {}  # text of the pages read and posts found, by normalized URL
 
     def add(self, url: str, title: str | None, publisher: str | None = None) -> None:
         if not url:
@@ -152,6 +155,18 @@ class SourceLog:
                 if getattr(result, "type", None) == "web_fetch_result":
                     document = getattr(result, "content", None)
                     self.add(result.url, getattr(document, "title", None))
+                    source = getattr(document, "source", None)  # PDFs come as base64: not kept
+                    if getattr(source, "type", None) == "text":
+                        self.add_text(result.url, source.data)
+
+    def add_text(self, url: str, text: str) -> None:
+        """Keep the text of an approved source, to check quotations against."""
+        key = normalize_url(url)
+        if key in self.by_url and text:
+            self.texts[key] = self.texts.get(key, "") + "\n" + text
+
+    def texts_of(self, sources: list[Source]) -> dict[str, str]:
+        return {s.url: self.texts[normalize_url(s.url)] for s in sources if normalize_url(s.url) in self.texts}
 
     def is_verified(self, url: str) -> bool:
         return normalize_url(url) in self.by_url
@@ -211,6 +226,7 @@ def _run_bluesky(bluesky: Bluesky, sources: SourceLog, block) -> dict:
         return {"type": "tool_result", "tool_use_id": block.id, "is_error": True, "content": str(exc)}
     for post in posts:
         sources.add(post["url"], f'{post["name"]} en Bluesky: {post["text"][:120]}', publisher=f'{post["name"]} (Bluesky)')
+        sources.add_text(post["url"], post["text"])
     content = json.dumps(posts, ensure_ascii=False) if posts else "Sin resultados de cuentas aprobadas."
     return {"type": "tool_result", "tool_use_id": block.id, "content": content}
 
@@ -302,4 +318,4 @@ def _finish(story: Story, text: str, sources: SourceLog) -> Dossier | None:
     if not cited:
         log.warning("Dossier cites no URL returned by the tools; skipping: %s", story.angle)
         return None
-    return Dossier(text=text, sources=cited)
+    return Dossier(text=text, sources=cited, texts=sources.texts_of(cited))

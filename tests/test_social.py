@@ -57,7 +57,31 @@ def test_x_refresh_failure_posts_nothing(settings, monkeypatch):
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert Poster(settings, client=client).run(NOW) == {"facebook": 1, "x": 0}
-    assert json.loads(settings.social_state_path.read_text())["x"] == {}
+    saved = json.loads(settings.social_state_path.read_text())
+    assert saved["x"] == {} and "facebook" not in saved["errors"]
+    assert saved["errors"]["x"]["error"] == ("refreshing the token failed (HTTP 400: invalid_request); "
+                                             "see docs/SOCIAL.md")
+
+
+def test_a_failing_network_is_recorded_until_it_posts_again(settings, monkeypatch):
+    monkeypatch.setenv("FACEBOOK_PAGE_ID", "123")
+    monkeypatch.setenv("FACEBOOK_PAGE_TOKEN", "tok")
+    save_article(settings.content_dir, article("Principal", 20))
+    expired = {"error": {"message": "Error validating access token: Session has expired", "code": 190}}
+
+    def failing(request):
+        return httpx.Response(200) if request.method == "GET" else httpx.Response(400, json=expired)
+
+    for hours in (0, 3):  # the first failure's time is kept
+        Poster(settings, client=httpx.Client(transport=httpx.MockTransport(failing))).run(NOW + timedelta(hours=hours))
+    error = SocialState(settings.social_state_path).errors["facebook"]
+    assert error["since"] == NOW.isoformat() and error["last"] == (NOW + timedelta(hours=3)).isoformat()
+    assert error["error"] == "HTTP 400: Error validating access token: Session has expired"
+
+    working = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"id": "1"})))
+    assert Poster(settings, client=working).run(NOW + timedelta(hours=4))["facebook"] == 1
+    assert SocialState(settings.social_state_path).errors == {}
+    assert "errors" not in json.loads(settings.social_state_path.read_text())
 
 
 def test_x_text_fits_and_is_marked():

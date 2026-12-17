@@ -7,7 +7,8 @@ the first article published (the editor's most important story).
 A network is used only when its credentials are in the environment:
     FACEBOOK_PAGE_ID, FACEBOOK_PAGE_TOKEN
     X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN, X_TOKEN_KEY
-What has been posted is kept in data/social.json, so an article is never posted twice.
+What has been posted is kept in data/social.json, so an article is never posted twice, and so
+is a network's last failure until it posts again: the watchdog reports it (ainews/watchdog.py).
 
 X uses OAuth 2.0 (new X apps can't use OAuth 1.0a). Access tokens last two hours, so each
 post first trades the refresh token for a new access token. X may answer with a new refresh
@@ -46,6 +47,20 @@ AI_MARK = "Noticia redactada por IA a partir de fuentes oficiales."
 
 def _fingerprint(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()[:16]
+
+
+def error_message(response: httpx.Response) -> str:
+    """A short description of an API error (the status and the API's own message, nothing secret)."""
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    detail = ""
+    if isinstance(data, dict):
+        error = data.get("error")
+        detail = (error.get("message", "") if isinstance(error, dict)
+                  else data.get("error_description") or data.get("detail") or data.get("title") or error or "")
+    return f"HTTP {response.status_code}" + (f": {str(detail)[:200]}" if detail else "")
 
 
 @dataclass
@@ -89,6 +104,7 @@ class XAuth:
         if response.status_code >= 400:
             log.error("X: refreshing the token failed (%s): %s. Run `python -m ainews social x-login` "
                       "and update the X_REFRESH_TOKEN secret.", response.status_code, response.text[:300])
+            self.error = f"refreshing the token failed ({error_message(response)}); see docs/SOCIAL.md"
             return None
         data = response.json()
         if data.get("refresh_token"):
@@ -116,6 +132,15 @@ class SocialState:
         self.path = path
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         self.posted: dict[str, dict[str, str]] = {k: data.get(k, {}) for k in ("facebook", "x")}
+        self.errors: dict[str, dict[str, str]] = data.get("errors") or {}  # network -> since, last, error
+
+    def fail(self, network: str, message: str, when: datetime) -> None:
+        stamp = when.isoformat(timespec="seconds")
+        since = self.errors.get(network, {}).get("since", stamp)
+        self.errors[network] = {"since": since, "last": stamp, "error": message}
+
+    def ok(self, network: str) -> None:
+        self.errors.pop(network, None)
 
     def done(self, network: str, key: str) -> bool:
         return key in self.posted[network]
@@ -134,6 +159,8 @@ class SocialState:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {k: dict(sorted(v.items())) for k, v in self.posted.items()}
+        if self.errors:
+            payload["errors"] = dict(sorted(self.errors.items()))
         self.path.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -167,6 +194,7 @@ class Poster:
         self.fb_page = os.environ.get("FACEBOOK_PAGE_ID", "")
         self.fb_token = os.environ.get("FACEBOOK_PAGE_TOKEN", "")
         self.x_auth = XAuth.from_env(settings.root / "data" / "x_token.enc")
+        self.error = ""  # why the last post failed
 
     def is_live(self, url: str) -> bool:
         if not self.require_live:
@@ -184,6 +212,7 @@ class Poster:
                                     data={"message": facebook_text(article), "link": url, "access_token": self.fb_token})
         if response.status_code >= 400:
             log.error("Facebook post failed (%s): %s", response.status_code, response.text[:500])
+            self.error = error_message(response)
             return False
         log.info("Facebook: posted %s (%s)", url, response.json().get("id"))
         return True
@@ -195,10 +224,12 @@ class Poster:
             return True
         token = self.x_auth.access_token(self.client)
         if not token:
+            self.error = getattr(self.x_auth, "error", "no access token")
             return False
         response = self.client.post(X_API, json={"text": text}, headers={"Authorization": f"Bearer {token}"})
         if response.status_code >= 400:
             log.error("X post failed (%s): %s", response.status_code, response.text[:500])
+            self.error = error_message(response)
             return False
         log.info("X: posted %s (%s)", url, response.json().get("data", {}).get("id"))
         return True
@@ -225,20 +256,27 @@ class Poster:
                 if not state.done("facebook", article.url_path) and ready(article):
                     if self.post_facebook(article, article_url(self.settings, article)):
                         state.mark("facebook", article.url_path, now)
+                        state.ok("facebook")
                         counts["facebook"] += 1
+                    elif not self.dry_run:
+                        state.fail("facebook", self.error, now)
         elif cfg.facebook:
             log.info("Facebook: FACEBOOK_PAGE_ID or FACEBOOK_PAGE_TOKEN not set; skipping")
 
         if cfg.x and self.x_auth:
             top = pick_for_x(articles, state, now, cfg.x_daily_limit, timedelta(hours=cfg.x_min_gap_hours),
                              timedelta(hours=cfg.x_max_age_hours))
-            if top and ready(top) and self.post_x(top, article_url(self.settings, top)):
-                state.mark("x", top.url_path, now)
-                counts["x"] += 1
+            if top and ready(top):
+                if self.post_x(top, article_url(self.settings, top)):
+                    state.mark("x", top.url_path, now)
+                    state.ok("x")
+                    counts["x"] += 1
+                elif not self.dry_run:
+                    state.fail("x", self.error, now)
         elif cfg.x:
             log.info("X: X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN or X_TOKEN_KEY not set; skipping")
 
-        if not self.dry_run and (any(counts.values()) or state.path.exists()):
+        if not self.dry_run and (any(counts.values()) or state.path.exists() or state.errors):
             state.prune(30, now)
             state.save()
         return counts

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +20,26 @@ API = "https://api.bsky.app/xrpc"
 def post_url(handle: str, uri: str) -> str:
     """Public web URL of a post, from its at:// URI."""
     return f"https://bsky.app/profile/{handle}/post/{uri.rsplit('/', 1)[-1]}"
+
+
+POST_URL = re.compile(r"^https://bsky\.app/profile/([^/]+)/post/([A-Za-z0-9]+)/?$")
+
+
+def post_text(client: httpx.Client, url: str) -> str | None:
+    """The text of a public post, from its bsky.app URL; None if it doesn't exist."""
+    match = POST_URL.match(url)
+    if not match:
+        return None
+    handle, key = match.groups()
+    response = client.get(f"{API}/app.bsky.feed.getPostThread",
+                          params={"uri": f"at://{handle}/app.bsky.feed.post/{key}", "depth": 0, "parentHeight": 0})
+    if response.status_code in (400, 404):  # NotFound, or a handle that doesn't resolve
+        return None
+    response.raise_for_status()
+    post = (response.json().get("thread") or {}).get("post") or {}
+    if (post.get("author") or {}).get("handle", "").lower() != handle.lower():
+        return None
+    return (post.get("record") or {}).get("text") or None
 
 
 class Bluesky:

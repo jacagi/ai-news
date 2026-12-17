@@ -62,7 +62,7 @@ python -m ainews desk submit --branch claude/…       # commit, push, open the 
   }
   ```
 
-  It rejects the draft, listing every problem, if the daily limit is reached, the section is unknown, the body is under 120 or over 900 words, the text names a news outlet, a headline id isn't one, a source is not on an approved domain or from an approved Bluesky account, or a source does not load (or redirects off the approved list). Otherwise it cleans the Markdown (no links, images or HTML), finds a photo exactly as the API pipeline does, saves the article and marks the headlines as used.
+  It rejects the draft, listing every problem, if the daily limit is reached, the section is unknown, the body is under 120 or over 900 words, the text names a news outlet, a headline id isn't one, a source is not on an approved domain or from an approved Bluesky account, a source does not load (or redirects off the approved list), or a quotation of three or more words isn't word for word in one of the sources (WebFetch shows a processed version of a page, so copy quotations only when it gives them literally; PDFs can't back one). Otherwise it cleans the Markdown (no links, images or HTML), finds a photo exactly as the API pipeline does, saves the article and marks the headlines as used.
 - **`submit`** refuses to run on any branch but a `claude/…` one, or if anything other than articles, photos and `data/state.json` changed. It commits them, pushes the branch and opens a pull request titled `Desk: <headlines>`.
 
 ## The Desk gate
@@ -71,7 +71,7 @@ python -m ainews desk submit --branch claude/…       # commit, push, open the 
 
 - the pull request only **adds** articles and photos and updates `data/state.json`: changing code, configuration, workflows or a published article is refused;
 - every file is a plain file (no links or submodules) of a sensible size;
-- every article passes the same checks as `desk publish` (sources approved and loading, no outlet names, length, section), its body has no links or HTML, its file name matches its date and slug, it is from the last day and a half, isn't already published and doesn't repeat a recent headline;
+- every article passes the same checks as `desk publish` (sources approved and loading, quotations word for word in them, no outlet names, length, section), its body has no links or HTML, its file name matches its date and slug, it is from the last day and a half, isn't already published and doesn't repeat a recent headline;
 - every photo is a real WebP image used by an article, from La Moncloa (credited to Pool Moncloa) or Wikimedia Commons, and its links point there;
 - `data/state.json` only adds headline ids (and drops old ones);
 - the daily limit.

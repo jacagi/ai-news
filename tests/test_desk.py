@@ -73,8 +73,15 @@ def test_publish_rejects_bad_drafts(settings, tmp_path, overrides, problem):
     assert not State(settings.state_path).is_used(ID1)
 
 
+def bluesky_post(request, text="La Policía Nacional detiene a 12 personas."):
+    handle = request.url.params["uri"].split("/")[2]
+    return httpx.Response(200, json={"thread": {"post": {"author": {"handle": handle}, "record": {"text": text}}}})
+
+
 def test_links_must_load_and_stay_on_approved_sites(settings):
     def handler(request):
+        if request.url.host == "api.bsky.app":
+            return bluesky_post(request)
         if request.url.path == "/moved":
             return httpx.Response(301, headers={"location": "https://elpais.com/x"})
         if request.url.host == "elpais.com":
@@ -115,3 +122,24 @@ def test_cli_publish_reports_problems(settings, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_settings", lambda: settings)
     assert cli.main(["desk", "publish", str(write(tmp_path, draft(category="x"))), "--no-check-links"]) == 1
     assert "unknown category" in capsys.readouterr().out
+
+
+def test_quotations_must_be_word_for_word_in_the_sources(settings):
+    page = "<html><body><p>El INE confirma que la inflación baja al 4% en noviembre.</p></body></html>"
+
+    def handler(request):
+        if request.url.host == "api.bsky.app":
+            return bluesky_post(request, "Seguimos vigilando las calles de Madrid")
+        if request.url.path.endswith(".pdf"):
+            return httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF-1.4")
+        return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text=page)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
+    good = draft(body_markdown=BODY + "\n\nLa Policía afirmó: «Seguimos vigilando las calles de Madrid».")
+    assert desk.validate(settings, good, client=client)
+    bad = draft(body_markdown=BODY + "\n\nLa Policía afirmó: «Seguimos vigilando las calles de Barcelona».",
+                sources=[*draft()["sources"], {"url": "https://www.ine.es/nota.pdf", "title": "Nota"}])
+    with pytest.raises(desk.DraftError) as error:
+        desk.validate(settings, bad, client=client)
+    [problem] = error.value.problems
+    assert "«Seguimos vigilando las calles de Barcelona»" in problem and "https://www.ine.es/nota.pdf" in problem

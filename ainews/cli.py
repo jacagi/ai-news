@@ -1,4 +1,4 @@
-"""Command line entry point: python -m ainews {run,build,all,desk,social,gate}."""
+"""Command line entry point: python -m ainews {run,build,all,desk,social,gate,watchdog}."""
 
 from __future__ import annotations
 
@@ -50,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
                           help="x-login: one-off, on your computer, to get the X refresh token")
     p_social.add_argument("--base-url")
     p_social.add_argument("--dry-run", action="store_true", help="print the posts, send nothing")
+    p_watch = sub.add_parser("watchdog", help="GitHub Actions: list what needs a person (docs/OPERATIONS.md#alerts)")
+    p_watch.add_argument("--issue", action="store_true", help="open, update or close the alert issue")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -89,6 +91,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         counts = social.Poster(settings, dry_run=args.dry_run, require_live=not args.dry_run).run()
         print(f"Posted {counts['facebook']} to Facebook, {counts['x']} to X")
+    if args.command == "watchdog":
+        from . import watchdog
+        from .github import GitHubAPI
+        github = GitHubAPI.from_env()
+        found = watchdog.problems(settings, github)
+        print("\n".join(f"- {p.text}" for p in found) or "All well")
+        if args.issue:
+            print("Alert issue:", watchdog.report(github, found, os.environ.get("GITHUB_REPOSITORY_OWNER", "")))
     if args.command in ("build", "all"):
         count = build_site(settings)
         print(f"Built site with {count} article(s) at {settings.output_dir}")

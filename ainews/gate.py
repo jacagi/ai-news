@@ -34,7 +34,8 @@ from PIL import Image
 
 from . import writer
 from .config import Settings
-from .desk import source_problems, text_problems
+from .desk import check_sources, text_problems
+from .github import GitHubAPI
 from .state import State
 from .store import Article, load_all, make_slug, parse_article
 
@@ -191,9 +192,9 @@ def _article_problems(settings: Settings, path: str, article: Article, new_image
             if other.date >= now - timedelta(days=settings.pipeline.dedupe_window_days) and \
                     _similarity(other.title, article.title) >= REPEAT_SIMILARITY:
                 problems.append(f"it repeats a published article: {other.title!r}")
-        sources, more = source_problems(settings, [(s.url, s.title) for s in article.sources], client, check_links)
-        problems += more
-        approved = {s.url: s.name for s in sources}
+        check = check_sources(settings, [(s.url, s.title) for s in article.sources], client, check_links)
+        problems += check.problems + check.quote_problems(article.title, article.dek, article.body)
+        approved = {s.url: s.name for s in check.sources}
         for given in article.sources:
             if given.url in approved and given.name != approved[given.url]:
                 problems.append(f"source {given.url} is named {given.name!r}; it is {approved[given.url]!r}")
@@ -328,21 +329,8 @@ def apply(settings: Settings, repo: Repo, head: str, result: Review, articles: b
     return written
 
 
-class GitHub:
-    def __init__(self, repository: str, token: str, client: httpx.Client | None = None):
-        self.base = f"https://api.github.com/repos/{repository}"
-        self.client = client or httpx.Client(timeout=30, headers={
-            "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28"})
-
-    def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
-        response = self.client.request(method, self.base + path, **kwargs)
-        if response.status_code >= 400 and response.status_code != 422:
-            log.error("GitHub %s %s failed (%s): %s", method, path, response.status_code, response.text[:300])
-        return response
-
-    def comment(self, pr: int, body: str) -> None:
-        self._call("POST", f"/issues/{pr}/comments", json={"body": body})
+class GitHub(GitHubAPI):
+    """What the gate does on GitHub."""
 
     def close(self, pr: int) -> None:
         self._call("PATCH", f"/pulls/{pr}", json={"state": "closed"})
@@ -360,8 +348,7 @@ class GitHub:
         self.client.request("DELETE", self.base + f"/issues/{pr}/labels/{APPROVE_LABEL}")
 
     def ensure_label(self) -> None:
-        self._call("POST", "/labels", json={"name": APPROVE_LABEL, "color": "b3261e",
-                                            "description": "Desk gate: publish this pull request"})
+        self.create_label(APPROVE_LABEL, "b3261e", "Desk gate: publish this pull request")
 
     def publish_site(self) -> None:
         self._call("POST", "/actions/workflows/newsroom.yml/dispatches",
@@ -457,5 +444,5 @@ def main(settings: Settings, head: str, pr: int, publish: bool) -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     if event_path:
         head, publish = from_event(json.loads(Path(event_path).read_text()), head, publish)
-    github = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
+    github = GitHub.from_env()
     return run_gate(settings, head, pr, head_ref, publish, github)

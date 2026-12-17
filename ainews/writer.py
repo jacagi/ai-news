@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from . import quotes
 from .editor import Story
 from .llm import LLM
 from .researcher import Dossier
@@ -21,7 +22,7 @@ Reglas de veracidad (las más importantes):
 - Usa solo hechos presentes en el dossier. No inventes datos, cifras, fechas, nombres, cargos ni citas, y no añadas conocimientos propios que no estén en él.
 - Atribuye cada dato a su fuente oficial ("según el INE", "según ha comunicado el Ministerio de Sanidad", "recoge el BOE").
 - Las declaraciones de partidos, políticos, gobiernos o empresas son posiciones, no hechos: atribúyelas siempre.
-- Las citas textuales solo pueden ser las que aparecen entre comillas en el dossier, literales y atribuidas.
+- Las citas textuales solo pueden ser las que aparecen entre comillas en el dossier, literales y atribuidas. Se comprueban automáticamente contra el texto de las fuentes: entre comillas, solo palabras literales.
 - Si el dossier señala discrepancias, recógelas.
 - No especules sobre lo que pasará ni añadas opinión propia.
 - Ten en cuenta la fecha actual: habla en pasado de lo ocurrido.
@@ -62,6 +63,10 @@ SCHEMA = {
 }
 
 MIN_BODY_WORDS = 120
+
+REWRITE = ("Revisión automática: estas citas entre comillas no aparecen palabra por palabra en el texto de las "
+           "fuentes. Reescribe la noticia completa: entre comillas, solo frases que estén tal cual en las fuentes; "
+           "lo demás, en estilo indirecto y sin comillas.\n")
 
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]*\)")
@@ -107,7 +112,37 @@ def build_prompt(story: Story, dossier: Dossier, now: datetime) -> str:
 
 
 def write_article(llm: LLM, story: Story, dossier: Dossier, now: datetime, outlets: list[str]) -> Draft | None:
-    result = llm.json_call(SYSTEM, build_prompt(story, dossier, now), SCHEMA)
+    """The article, with every quotation checked against the sources' text: a draft that quotes
+    words the sources don't contain is rewritten once, then dropped."""
+    checker = quotes.Checker(dossier.texts)
+    prompt = build_prompt(story, dossier, now)
+    for attempt in (1, 2):
+        draft = _draft(llm, story, dossier, prompt, outlets)
+        if not draft:
+            return None
+        missing = checker.unverified([draft.title, draft.dek, draft.body])
+        if not missing:
+            return _add_quoted_sources(draft, dossier, checker)
+        if attempt == 2:
+            log.warning("Draft still quotes words that aren't in the sources; skipping: %s", draft.title)
+            return None
+        log.info("Draft quotes words that aren't in the sources, rewriting: %s", " | ".join(missing))
+        prompt += "\n\n" + REWRITE + "\n".join(f"- «{q}»" for q in missing)
+    return None
+
+
+def _add_quoted_sources(draft: Draft, dossier: Dossier, checker: quotes.Checker) -> Draft:
+    """List every source a quotation comes from, so readers can find it."""
+    by_url = {s.url: s for s in dossier.sources}
+    for quote in quotes.find("\n".join([draft.title, draft.dek, draft.body])):
+        source = by_url.get(checker.source_of(quote) or "")
+        if source and source not in draft.sources:
+            draft.sources.append(source)
+    return draft
+
+
+def _draft(llm: LLM, story: Story, dossier: Dossier, prompt: str, outlets: list[str]) -> Draft | None:
+    result = llm.json_call(SYSTEM, prompt, SCHEMA)
     if not result:
         return None
     if not result["publish"]:

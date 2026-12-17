@@ -98,6 +98,13 @@ class SocialSettings:
 
 
 @dataclass
+class AlertSettings:
+    """When the watchdog opens an alert issue (ainews/watchdog.py)."""
+    review_wait_hours: int = 12  # a desk pull request waiting this long for the `publicar` label
+    max_quiet_hours: int = 0     # no new article for this long; 0 = off (set it once the engine runs)
+
+
+@dataclass
 class Settings:
     title: str
     tagline: str
@@ -110,6 +117,7 @@ class Settings:
     pipeline: PipelineSettings
     research: ResearchSources
     social: SocialSettings = field(default_factory=SocialSettings)
+    alerts: AlertSettings = field(default_factory=AlertSettings)
     root: Path = ROOT
     content_dir: Path = field(default=ROOT / "content" / "articles")
     images_dir: Path = field(default=ROOT / "content" / "images")
@@ -158,6 +166,7 @@ def load_settings(root: Path = ROOT) -> Settings:
             bluesky=[BlueskyAccount(handle=b["handle"].lower(), name=b["name"]) for b in research_cfg.get("bluesky") or []],
         ),
         social=SocialSettings(**(site.get("social") or {})),
+        alerts=AlertSettings(**(site.get("alerts") or {})),
         root=root,
         content_dir=root / "content" / "articles",
         images_dir=root / "content" / "images",

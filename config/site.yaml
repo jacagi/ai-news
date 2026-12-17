@@ -56,3 +56,7 @@ social:
   x_daily_limit: 2                # posts in any 24 hours
   x_min_gap_hours: 6              # minimum time between two X posts
   x_max_age_hours: 8              # only stories younger than this are posted to X
+
+alerts:                           # the watchdog's GitHub issue (docs/OPERATIONS.md#alerts)
+  review_wait_hours: 12           # a desk pull request has waited this long for the `publicar` label
+  max_quiet_hours: 0              # no new article for this long; 0 = off. Set it once the engine runs

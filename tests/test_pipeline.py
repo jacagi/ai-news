@@ -1,12 +1,13 @@
+from datetime import datetime
 from types import SimpleNamespace
 
 from ainews import pipeline
 from ainews.build import build_site
 from ainews.llm import LLM, estimate_cost
-from ainews.researcher import WRAP_UP, clean_title
+from ainews.researcher import WRAP_UP, Dossier, SourceLog, _run_bluesky, clean_title
 from ainews.state import State
-from ainews.store import load_all
-from ainews.writer import clean_body, mentions_outlet
+from ainews.store import Source, load_all
+from ainews.writer import clean_body, mentions_outlet, write_article
 
 from .conftest import BODY, FakeBluesky, FakeClient, make_item, response, text_block
 
@@ -259,3 +260,60 @@ def test_outlet_names_exclude_official_sources(settings):
 def test_clean_body():
     out = clean_body("# Título\n\n![img](x.png) Ver [aquí](http://a) <b>hola</b>\n\n\n\nFin")
     assert out == "## Título\n\n Ver aquí &lt;b>hola&lt;/b>\n\nFin"
+
+
+def fetched(url, text=None, pdf=False):
+    source = SimpleNamespace(type="base64", data="JVBERi0xLjQ=") if pdf else SimpleNamespace(type="text", data=text)
+    return SimpleNamespace(type="web_fetch_tool_result", content=SimpleNamespace(
+        type="web_fetch_result", url=url, content=SimpleNamespace(type="document", title="Página", source=source)))
+
+
+def test_research_keeps_the_text_of_pages_read_and_posts_found(settings):
+    log = SourceLog(settings)
+    log.collect([fetched(INE, "El IPC subió un 4% en noviembre"), fetched("https://www.ine.es/nota.pdf", pdf=True),
+                 fetched("https://elpais.com/economia/ipc.html", "Texto de un periódico")])
+    _run_bluesky(_bluesky(), log, SimpleNamespace(id="t1", input={"query": "IPC", "account": ""}))
+    texts = log.texts_of(list(log.by_url.values()))
+    assert texts == {INE: "\nEl IPC subió un 4% en noviembre", BSKY: "\nSeguimos vigilando"}
+
+
+class ScriptedLLM:
+    """Writer replies in order; records the prompts."""
+
+    def __init__(self, *replies):
+        self.replies, self.prompts = list(replies), []
+
+    def json_call(self, system, prompt, schema):
+        self.prompts.append(prompt)
+        return self.replies.pop(0)
+
+
+def _dossier():
+    sources = [Source("INE", "Nota de prensa IPC", INE), Source("Policía Nacional (Bluesky)", "Publicación", BSKY)]
+    return Dossier(text=DOSSIER, sources=sources,
+                   texts={INE: "El IPC subió un 4% interanual en noviembre.", BSKY: "Seguimos vigilando las calles de Madrid"})
+
+
+def test_writer_rewrites_quotations_that_are_not_in_the_sources():
+    story = SimpleNamespace(angle="IPC", category="economia")
+    made_up = writer_reply(body_markdown=BODY + "\n\nLa Policía afirmó: «Seguimos vigilando las calles de Barcelona».",
+                           source_ids=[1])
+    literal = writer_reply(body_markdown=BODY + "\n\nLa Policía afirmó: «Seguimos vigilando las calles de Madrid».",
+                           source_ids=[1])
+    llm = ScriptedLLM(made_up, literal)
+    draft = write_article(llm, story, _dossier(), datetime(2026, 12, 15, 10, 0), [])
+    assert draft and "de Madrid»" in draft.body
+    assert "«Seguimos vigilando las calles de Barcelona»" in llm.prompts[1] and "Revisión automática" in llm.prompts[1]
+    assert [s.url for s in draft.sources] == [INE, BSKY]  # the quotation's source is listed
+
+    # Still made up after the rewrite: the story is dropped.
+    assert write_article(ScriptedLLM(made_up, made_up), story, _dossier(), datetime(2026, 12, 15, 10, 0), []) is None
+
+
+def test_full_cycle_drops_a_made_up_quotation(settings, monkeypatch):
+    _setup(monkeypatch, [make_item(1), make_item(2, "El Mundo")])
+    reply = writer_reply(body_markdown=BODY + "\n\nLa Policía afirmó: «Seguimos vigilando cada día y cada noche».")
+    client = FakeClient(EDITOR, research_rounds(), reply)
+    assert _run(settings, client) == []
+    writes = client.calls_for("Eres redactor")
+    assert len(writes) == 2 and "Revisión automática" in writes[1]["messages"][0]["content"]
