@@ -19,6 +19,19 @@ To spend less on the API: lower `max_articles_per_run`, run less often, or lower
 
 X charges per post (more for posts with a link); with `x_daily_limit: 2` that is at most about 60 posts a month. Facebook posting is free.
 
+## Secrets
+
+All keys live in a GitHub **environment** called `newsroom` that only `master` may use. A workflow started from any other branch, including one a desk session pushes, can't read them.
+
+To set it up (once):
+
+1. Settings → Environments → **New environment**, name `newsroom`. (If a run already created it, open it instead.)
+2. **Deployment branches and tags** → *Selected branches and tags* → add the branch `master`.
+3. **Environment secrets** → add `ANTHROPIC_API_KEY` and, when you set up social posting, the secrets in [SOCIAL.md](SOCIAL.md).
+4. Settings → Secrets and variables → Actions → delete the repository-level `ANTHROPIC_API_KEY`, so only the environment holds it.
+
+Consequence: API-mode runs (including previews) work only from `master`.
+
 ## Monitoring a run
 
 In **Actions → Newsroom**, open a run and the `update` job's **Write new articles** step. Useful lines:
@@ -34,6 +47,8 @@ A **preview** run shows all of this and prints the finished articles, without pu
 
 For desk mode, open the session started by the scheduled task on claude.ai/code: its last message lists what was published and skipped, and `desk publish` prints the reasons for any rejected draft.
 
+Desk pull requests show the Desk gate's verdict as a comment; a rejected one also fails the `Desk gate` run, which GitHub emails you about.
+
 The `social` job logs `Facebook: posted …`, `X: posted …`, `Not posting … yet: the page is not online`, or why a network was skipped.
 
 ## Troubleshooting
@@ -41,6 +56,10 @@ The `social` job logs `Facebook: posted …`, `X: posted …`, `Not posting … 
 **Scheduled API runs don't start.** The workflow has no schedule unless you add one. If you do: GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity. Check **Actions → Newsroom** for runs with the event "schedule".
 
 **A desk session published but the site didn't change.** Check that the merge into `master` happened (the session's last message, and the commits on `master`) and that a `Newsroom` run with the event "push" followed.
+
+**A desk pull request was rejected.** Its comment lists every problem. Common ones: a source outside the approved list, a link that no longer loads, the daily limit, or a change outside `content/` and `data/state.json`. Nothing was published; the session's next run starts again from `master`.
+
+**A desk pull request is waiting.** Review mode: add the label `publicar` to publish it or close it to drop it. If the branch got new commits after you added it, add it again. Set the variable `DESK_AUTOPUBLISH` to `true` to stop waiting for the label.
 
 **Social posts fail.** See the troubleshooting notes in [SOCIAL.md](SOCIAL.md): Facebook Page tokens stop working after a password change; an X refresh token that has been revoked needs `python -m ainews social x-login` again.
 

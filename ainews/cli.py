@@ -1,4 +1,4 @@
-"""Command line entry point: python -m ainews {run,build,all,desk,social}."""
+"""Command line entry point: python -m ainews {run,build,all,desk,social,gate}."""
 
 from __future__ import annotations
 
@@ -28,7 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     p_all.add_argument("--max-articles", type=int)
     p_desk = sub.add_parser("desk", help="tools for a Claude Code session that writes the articles (docs/DESK.md)")
     desk_sub = p_desk.add_subparsers(dest="desk_command", required=True)
-    desk_sub.add_parser("brief", help="print the candidate headlines, rules and approved sources")
+    p_brief = desk_sub.add_parser("brief", help="the candidate headlines, rules and approved sources")
+    p_brief.add_argument("--out", help="write the brief to this file instead of printing it")
     p_bsky = desk_sub.add_parser("bluesky", help="search posts from approved Bluesky accounts")
     p_bsky.add_argument("query", nargs="?", default="")
     p_bsky.add_argument("--account", default="", help="handle of one approved account")
@@ -38,6 +39,12 @@ def main(argv: list[str] | None = None) -> int:
     p_pub.add_argument("draft")
     p_pub.add_argument("--no-check-links", action="store_true", help="don't check that the sources load")
     p_pub.add_argument("--dry-run", action="store_true", help="validate only, save nothing")
+    p_sub = desk_sub.add_parser("submit", help="commit, push and open the pull request for the Desk gate")
+    p_sub.add_argument("--branch", required=True, help="this session's claude/… branch")
+    p_gate = sub.add_parser("gate", help="GitHub Actions only: check and publish a desk pull request")
+    p_gate.add_argument("--head", required=True, help="git ref of the pull request's head, fetched as data")
+    p_gate.add_argument("--pr", type=int, required=True)
+    p_gate.add_argument("--publish", action="store_true", help="publish valid articles (else wait for the label)")
     p_social = sub.add_parser("social", help="post new articles to Facebook and X (docs/SOCIAL.md)")
     p_social.add_argument("action", nargs="?", choices=["post", "x-login"], default="post",
                           help="x-login: one-off, on your computer, to get the X refresh token")
@@ -66,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'Previewed' if preview else 'Published'} {len(published)} article(s)")
     if args.command == "desk":
         return _desk(settings, args)
+    if args.command == "gate":
+        from . import gate
+        return gate.main(settings, args.head, args.pr, args.publish)
     if args.command == "social":
         from . import social
         if args.action == "x-login":
@@ -87,11 +97,22 @@ def main(argv: list[str] | None = None) -> int:
 
 def _desk(settings, args) -> int:
     if args.desk_command == "brief":
-        print(desk.brief(settings))
+        text = desk.brief(settings)
+        if args.out:
+            from pathlib import Path
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"Brief written to {args.out} ({len(text.splitlines())} lines). Read all of it.")
+        else:
+            print(text)
     elif args.desk_command == "bluesky":
         print(json.dumps(desk.bluesky_search(settings, args.query, args.account), ensure_ascii=False, indent=1))
     elif args.desk_command == "skip":
-        desk.skip(settings, args.item_ids)
+        try:
+            desk.skip(settings, args.item_ids)
+        except ValueError as exc:
+            print(exc)
+            return 1
         print(f"Marked {len(args.item_ids)} headline(s) as used")
     elif args.desk_command == "publish":
         from pathlib import Path
@@ -105,6 +126,12 @@ def _desk(settings, args) -> int:
         print(f"{'Valid' if args.dry_run else 'Published'}: {article.title} -> {article.url_path}")
         if article.image:
             print(f"Photo: {article.image['credit']}")
+    elif args.desk_command == "submit":
+        try:
+            print(desk.submit(settings, args.branch))
+        except desk.SubmitError as exc:
+            print(f"Not submitted: {exc}")
+            return 1
     return 0
 
 

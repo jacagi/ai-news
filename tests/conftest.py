@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,6 +80,13 @@ class FakeBluesky:
         return self.posts
 
 
+@pytest.fixture(autouse=True)
+def no_github(monkeypatch):
+    """Tests never ask GitHub for open pull requests."""
+    from ainews import desk
+    monkeypatch.setattr(desk, "pending_reviews", lambda settings: 0)
+
+
 @pytest.fixture
 def site_root(tmp_path):
     for name in ("config", "templates", "static"):
@@ -104,3 +112,28 @@ def make_item(n: int, source: str = "El País", title: str | None = None) -> Ite
 
 
 BODY = " ".join(["El Consejo de Ministros aprobó este martes la medida, según La Moncloa."] * 25)
+
+
+def git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def repo(settings, tmp_path_factory):
+    """The site as a git repository on master, with a bare `origin` to push to."""
+    from ainews.state import State
+    root = settings.root
+    remote = tmp_path_factory.mktemp("remote") / "origin.git"
+    git(root, "init", "-q", "--bare", "-b", "master", str(remote))
+    git(root, "init", "-q", "-b", "master")
+    git(root, "config", "user.name", "Test")
+    git(root, "config", "user.email", "test@example.com")
+    (root / ".gitignore").write_text(".desk/\n__pycache__/\n")
+    State(settings.state_path).save()
+    settings.content_dir.mkdir(parents=True, exist_ok=True)
+    (settings.content_dir / ".gitkeep").write_text("")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "init")
+    git(root, "remote", "add", "origin", str(remote))
+    git(root, "push", "-q", "-u", "origin", "master")
+    return root

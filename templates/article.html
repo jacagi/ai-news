@@ -38,8 +38,8 @@
     <img src="{{ url('/images/' ~ img.file) }}" width="{{ img.width }}" height="{{ img.height }}" alt="{{ img.caption }}">
     <figcaption>
       {% if img.archive %}Imagen de archivo. {% endif %}{{ img.caption }}
-      <span class="photo-credit">Foto: <a href="{{ img.page_url }}" rel="nofollow noopener" target="_blank">{{ img.credit }}</a>
-        · {% if img.license_url %}<a href="{{ img.license_url }}" rel="nofollow noopener" target="_blank">{{ img.license }}</a>{% else %}{{ img.license }}{% endif %}
+      <span class="photo-credit">Foto: <a href="{{ img.page_url | http_url }}" rel="nofollow noopener" target="_blank">{{ img.credit }}</a>
+        · {% if img.license_url %}<a href="{{ img.license_url | http_url }}" rel="nofollow noopener" target="_blank">{{ img.license }}</a>{% else %}{{ img.license }}{% endif %}
         · consultado el {{ article.date | date_es }}</span>
     </figcaption>
   </figure>
@@ -62,7 +62,7 @@
     <h2>Fuentes</h2>
     <ul>
       {% for s in article.sources %}
-      <li><strong>{{ s.name }}</strong>: <a href="{{ s.url }}" rel="nofollow noopener" target="_blank">{{ s.title }}</a></li>
+      <li><strong>{{ s.name }}</strong>: <a href="{{ s.url | http_url }}" rel="nofollow noopener" target="_blank">{{ s.title }}</a></li>
       {% endfor %}
     </ul>
   </aside>

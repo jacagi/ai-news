@@ -7,6 +7,7 @@ import logging
 import shutil
 from datetime import datetime, timezone
 from email.utils import format_datetime
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import markdown
@@ -26,8 +27,26 @@ MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
 WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
+# Markdown features that could put a link, an image, raw HTML or attributes into the page. Article
+# bodies come from a model that read web pages (or from a desk pull request), so they are switched
+# off here, whatever the body contains: [text][ref] links, ![x][ref] images, <autolinks>, raw HTML.
+_UNSAFE_INLINE = ("reference", "link", "image_link", "image_reference", "short_reference",
+                  "short_image_ref", "autolink", "automail", "html")
+
+
 def render_markdown(text: str) -> str:
-    return markdown.markdown(text, extensions=["extra", "sane_lists", "smarty"], output_format="html")
+    """Article body to HTML: paragraphs, headings, lists, quotes and emphasis only."""
+    md = markdown.Markdown(extensions=["sane_lists", "smarty"], output_format="html")
+    for name in _UNSAFE_INLINE:
+        md.inlinePatterns.deregister(name, strict=False)
+    md.preprocessors.deregister("html_block", strict=False)
+    return md.convert(text)
+
+
+def http_url(url: object) -> str:
+    """`url` if it is a web address, else nothing: keeps javascript: and other schemes out of links."""
+    text = str(url or "")
+    return text if urlparse(text).scheme in ("http", "https") else ""
 
 
 def excerpt(article: Article, limit: int = 420) -> str:
@@ -63,6 +82,7 @@ class SiteBuilder:
         self.env.filters["date_es"] = self.date_es
         self.env.filters["time_es"] = lambda d: d.astimezone(self.tz).strftime("%H:%M")
         self.env.filters["markdown"] = render_markdown
+        self.env.filters["http_url"] = http_url
         self.env.filters["excerpt"] = excerpt
         self.env.filters["rfc822"] = lambda d: format_datetime(d.astimezone(timezone.utc))
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))

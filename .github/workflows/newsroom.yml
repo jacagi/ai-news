@@ -1,11 +1,13 @@
 name: Newsroom
 
 # Articles are written either by this workflow on the Claude API (run it by hand, or add a
-# schedule below), or by a scheduled Claude Code session (docs/DESK.md) that pushes them to
-# master, which runs this workflow to build, deploy and post them. No schedule is set: to
-# write on the API every 3 hours, add
+# schedule below), or by a scheduled Claude Code session (docs/DESK.md) whose pull request
+# the Desk gate checks and publishes; the gate then runs this workflow with publish_only to
+# build, deploy and post. No schedule is set: to write on the API every 3 hours, add
 #   schedule:
 #     - cron: "17 */3 * * *"
+#
+# Secrets live in the `newsroom` environment, which only master may use (docs/OPERATIONS.md).
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +24,10 @@ on:
       research_effort:
         description: "Effort for research only: low | medium | high | xhigh | max (blank = config default)"
         required: false
+      publish_only:
+        description: "Write nothing: only build, deploy and post (the Desk gate uses this)"
+        type: boolean
+        default: false
   push:
     branches: [master]       # rebuild, deploy and post (without writing articles) on new commits
 
@@ -38,6 +44,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: newsroom      # holds ANTHROPIC_API_KEY; only master can use it
     steps:
       - uses: actions/checkout@v4
 
@@ -50,7 +57,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Write new articles
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && !inputs.publish_only
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AINEWS_MAX_ARTICLES: ${{ inputs.max_articles }}
@@ -59,7 +66,7 @@ jobs:
         run: python -m ainews run ${{ inputs.preview && '--preview' || '' }}
 
       - name: Commit articles
-        if: github.event_name != 'push' && !inputs.preview
+        if: github.event_name != 'push' && !inputs.preview && !inputs.publish_only
         run: |
           git config user.name "ai-news-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -104,6 +111,7 @@ jobs:
     if: ${{ !inputs.preview && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: newsroom      # holds the Facebook and X secrets
     steps:
       - uses: actions/checkout@v4
         with:

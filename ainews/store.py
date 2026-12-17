@@ -94,9 +94,18 @@ def save_article(content_dir: Path, article: Article) -> Path:
 
 
 def load_article(path: Path) -> Article:
-    raw = path.read_text(encoding="utf-8")
-    _, front, body = raw.split("---\n", 2)
+    return parse_article(path.read_text(encoding="utf-8"))
+
+
+def parse_article(raw: str) -> Article:
+    """An article from the text of its Markdown file. Raises ValueError if it isn't one."""
+    parts = raw.split("---\n", 2)
+    if len(parts) != 3 or parts[0]:
+        raise ValueError("no YAML front matter")
+    _, front, body = parts
     meta = yaml.safe_load(front)
+    if not isinstance(meta, dict):
+        raise ValueError("front matter is not a mapping")
     return Article(
         title=meta["title"],
         dek=meta.get("dek", ""),
