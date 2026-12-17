@@ -83,6 +83,7 @@ class PipelineSettings:
     bluesky_lookback_days: int = 7
     photos: bool = True  # add a credited official or Wikimedia Commons photo when one is available
     desk_articles_per_run: int = 1  # stories per Claude Code desk session (docs/DESK.md)
+    desk_daily_limit: int = 2       # desk articles a day, enforced by `desk publish` and the Desk gate
 
 
 @dataclass

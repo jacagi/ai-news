@@ -59,11 +59,13 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 | Reusing newspaper content | Feeds are read for headlines only. Research tools can only reach approved domains. Newspaper URLs are never accepted as sources. |
 | Invented or unverifiable claims | `SourceLog` records every URL the tools actually returned from approved sources. Dossier lines without such a URL are deleted, and other URLs are stripped, before the writer sees the dossier. A dossier citing nothing verified is dropped. |
 | Naming or crediting newspapers | Drafts that mention a news outlet (`writer.mentions_outlet`) are rejected. |
-| Unsafe rendering | Model Markdown is stripped of links, images and raw HTML (`writer.clean_body`); templates autoescape. |
+| Unsafe rendering | Model Markdown is stripped of links, images and raw HTML (`writer.clean_body`), and the renderer can't produce them anyway, nor attributes (`build.render_markdown`). Link fields must be web addresses (`build.http_url`); templates autoescape. |
 | Prompt injection from pages and posts | Prompts tell the models that page and post content is material, not instructions; only approved sources are reachable. |
 | Image rights | Only Pool Moncloa photos from cited La Moncloa pages, or free-licence Commons images, each credited. |
 | Misleading images | No generated photos. Illustrations are generic, labelled, and say they don't depict the story. |
-| Desk sessions citing other sites | `desk publish` rejects any source outside the approved list, sources that don't load, and redirects off the list. |
+| Desk sessions citing other sites | `desk publish` and the Desk gate reject any source outside the approved list, sources that don't load, and redirects off the list; WebFetch only runs on approved domains. |
+| A desk session changing code or publishing unchecked | Desk sessions only open pull requests; the Desk gate, running master's code, publishes only checked articles and refuses any other change. |
+| Leaked keys | All secrets are in the `newsroom` environment, which only `master` can use. |
 | Refusals and truncation | Declined or truncated responses are discarded (`llm.usable`). A refusal is retried on the fallback model inside the same call. |
 
 ## Desk mode (`desk.py`)
@@ -71,9 +73,11 @@ The build renders with Jinja2: front page, section pages and "Últimas" (paginat
 A scheduled Claude Code session replaces the editor, researcher and writer calls ([DESK.md](DESK.md)). The code keeps the parts that matter for safety:
 
 - `desk brief` gives the session the same inputs and rules as the API pipeline: the balanced candidate headlines (titles only, no links), recent titles, the three system prompts, the approved domains (for WebSearch's `allowed_domains`) and Bluesky accounts.
-- `desk publish` is the gate. Every source URL must be on an approved domain or be a post by an approved Bluesky account, must load, and must not redirect elsewhere; the text must not name a news outlet; the body is cleaned with `writer.clean_body` and must be 120–900 words. A rejected draft lists every problem and saves nothing. Accepted drafts go through the same photo step and `store.save_article`.
+- `desk publish` checks the draft in the session. Every source URL must be on an approved domain or be a post by an approved Bluesky account, must load, and must not redirect elsewhere; the text must not name a news outlet; the body is cleaned with `writer.clean_body` and must be 120–900 words; the daily limit applies. A rejected draft lists every problem and saves nothing. Accepted drafts go through the same photo step and `store.save_article`.
+- `desk submit` commits only articles, photos and `data/state.json` on the session's `claude/` branch and opens a pull request.
+- The **Desk gate** (`gate.py`, `.github/workflows/desk-gate.yml`) is what the session can't change. It runs on `pull_request_target`, so its workflow and code come from `master`; it reads the pull request's files with git as data and never runs them. It repeats the article checks and adds its own (only additions under `content/` plus `data/state.json`, plain files, dates, no repeats, real WebP photos from La Moncloa or Commons, the daily limit). Then it records used headlines on `master` at once and publishes the articles when `DESK_AUTOPUBLISH` is `true` or a person adds the `publicar` label (which approves only the commit it was added to), by committing the checked files itself and starting `Newsroom` with `publish_only`.
 
-The session's tools are not restricted by code the way the API tools' `allowed_domains` are; the prompt restricts them, and `desk publish` refuses any source outside the list, so a page outside it can't be cited.
+The session's own limits are in `.claude/settings.json`: only the desk commands, dependency installation, web search and WebFetch on the approved domains run without approval, and edits to `.github/` and `.claude/` are denied. See [DESK.md](DESK.md#the-sessions-permissions).
 
 ## Social posting (`social.py`)
 

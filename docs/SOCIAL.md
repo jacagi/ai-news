@@ -25,7 +25,7 @@ You need a Facebook Page for the site, and a Meta app in development mode (no ap
 3. Open **Tools → Graph API Explorer**. Select your app, then **Get User Access Token** with the permissions `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`, and approve them for your Page.
 4. Make the token long-lived: in **Tools → Access Token Debugger**, paste the token and click **Extend Access Token**.
 5. Back in the Graph API Explorer, with the long-lived user token, request `me/accounts`. The response lists your Page with its `id` and an `access_token`. That Page token, obtained from a long-lived user token, does not expire.
-6. In the GitHub repository (Settings → Secrets and variables → Actions), add:
+6. In the `newsroom` environment (Settings → Environments → newsroom → Environment secrets; see [OPERATIONS.md](OPERATIONS.md#secrets)), add:
    - `FACEBOOK_PAGE_ID`: the Page `id`
    - `FACEBOOK_PAGE_TOKEN`: the Page `access_token`
 
@@ -53,7 +53,7 @@ New X apps must use OAuth 2.0 (OAuth 1.0a is disabled for new apps and is being 
    ```
 
    It asks for the Client ID and Secret, opens X in the browser to authorise the app, and prints a refresh token.
-5. Add these GitHub secrets:
+5. Add these secrets to the `newsroom` environment:
    - `X_CLIENT_ID`, `X_CLIENT_SECRET`: from step 3
    - `X_REFRESH_TOKEN`: from step 4
    - `X_TOKEN_KEY`: any long random string, for example the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`. It encrypts the stored refresh token; if you change it, the job falls back to `X_REFRESH_TOKEN`.

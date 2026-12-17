@@ -1,0 +1,62 @@
+name: Desk gate
+
+# Checks a desk session's pull request and publishes it (docs/DESK.md, ainews/gate.py).
+#
+# pull_request_target runs this file and the code as they are on master, never the pull
+# request's versions, with a token that can write. So the job must never run anything from
+# the pull request: it only reads its files with git, as data.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled]
+    branches: [master]
+
+permissions:
+  contents: write        # commit checked articles to master
+  pull-requests: write   # comment on and close the pull request
+  issues: write          # create the `publicar` label
+  actions: write         # start the Newsroom workflow to build, deploy and post
+
+concurrency:
+  group: desk-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    # Only desk pull requests: from this repository, a claude/ branch, titled "Desk:".
+    # Other pull requests (code changes) are left for a person to review.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'claude/') &&
+      startsWith(github.event.pull_request.title, 'Desk:') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'publicar')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies (from master)
+        run: pip install -r requirements.txt
+
+      - name: Fetch the pull request as data
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/${PR}/head:refs/remotes/pr/head"
+
+      - name: Check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          AINEWS_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          PUBLISH: ${{ vars.DESK_AUTOPUBLISH == 'true' || contains(github.event.pull_request.labels.*.name, 'publicar') }}
+        run: |
+          if [ "$PUBLISH" = "true" ]; then FLAG=--publish; else FLAG=; fi
+          python -m ainews gate --head refs/remotes/pr/head --pr "$PR" $FLAG

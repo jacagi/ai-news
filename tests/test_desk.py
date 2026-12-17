@@ -10,12 +10,13 @@ from ainews.store import load_all
 from .conftest import BODY, make_item
 
 INE = "https://www.ine.es/prensa/ipc_prensa.htm"
+ID1, ID2 = "0123456789ab", "abcdef012345"
 BSKY = "https://bsky.app/profile/policia.es/post/3abc123"
 
 
 def draft(**overrides):
     data = {
-        "item_ids": ["id1", "id2"], "category": "economia", "title": "La inflación baja al 4% en noviembre.",
+        "item_ids": [ID1, ID2], "category": "economia", "title": "La inflación baja al 4% en noviembre.",
         "dek": "El INE confirma la moderación.", "location": "Madrid", "tags": ["IPC", " "],
         "body_markdown": BODY + "\n\n# Contexto\n\n[enlace](javascript:alert(1)) <script>x</script>",
         "sources": [{"url": INE, "title": "Nota de prensa IPC"}, {"url": BSKY, "title": "Policía Nacional"}],
@@ -52,7 +53,7 @@ def test_publish_validates_cleans_and_saves(settings, tmp_path):
     assert article.tags == ["IPC"] and article.model == "claude-opus-5-5"
     assert [a.title for a in load_all(settings.content_dir)] == [article.title]
     state = State(settings.state_path)
-    assert state.is_used("id1") and state.is_used("id2")
+    assert state.is_used(ID1) and state.is_used(ID2)
 
 
 @pytest.mark.parametrize("overrides, problem", [
@@ -62,13 +63,14 @@ def test_publish_validates_cleans_and_saves(settings, tmp_path):
     ({"sources": [{"url": "https://elpais.com/economia/ipc.html", "title": "x"}]}, "not from an approved source"),
     ({"sources": [{"url": "https://bsky.app/profile/someone.bsky.social/post/3abc", "title": "x"}]}, "not from an approved source"),
     ({"sources": []}, "no approved sources"),
+    ({"item_ids": ["id1"]}, "item_ids"),
 ])
 def test_publish_rejects_bad_drafts(settings, tmp_path, overrides, problem):
     with pytest.raises(desk.DraftError) as error:
         desk.publish(settings, write(tmp_path, draft(**overrides)), check_links=False)
     assert any(problem in p for p in error.value.problems)
     assert not load_all(settings.content_dir)
-    assert not State(settings.state_path).is_used("id1")
+    assert not State(settings.state_path).is_used(ID1)
 
 
 def test_links_must_load_and_stay_on_approved_sites(settings):
@@ -91,8 +93,21 @@ def test_links_must_load_and_stay_on_approved_sites(settings):
 
 
 def test_skip_marks_headlines_used(settings):
-    desk.skip(settings, ["id7"])
-    assert State(settings.state_path).is_used("id7")
+    desk.skip(settings, [ID1])
+    assert State(settings.state_path).is_used(ID1)
+    with pytest.raises(ValueError):
+        desk.skip(settings, ["../../etc"])
+
+
+def test_daily_limit_stops_brief_and_publish(settings, tmp_path, monkeypatch):
+    settings.pipeline.photos = False
+    for n in range(settings.pipeline.desk_daily_limit):
+        desk.publish(settings, write(tmp_path, draft(title=f"Noticia número {n} sobre la inflación")), check_links=False)
+    monkeypatch.setattr(desk, "fetch_all", lambda feeds, hours: pytest.fail("must not fetch feeds"))
+    assert "The limit is reached" in desk.brief(settings)
+    with pytest.raises(desk.DraftError) as error:
+        desk.publish(settings, write(tmp_path, draft(title="Otra más")), check_links=False)
+    assert "daily limit" in error.value.problems[0]
 
 
 def test_cli_publish_reports_problems(settings, tmp_path, monkeypatch, capsys):

@@ -29,7 +29,7 @@ Newspaper headlines are only a tip. The system never downloads or reads newspape
 
 On GitHub (the current setup):
 
-1. Add the repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
+1. Create the `newsroom` environment and put `ANTHROPIC_API_KEY` in it ([docs/OPERATIONS.md](docs/OPERATIONS.md#secrets)).
 2. Enable Pages with **Source: GitHub Actions** (Settings → Pages).
 3. Write articles with either mode: run the `Newsroom` workflow from the Actions tab (API mode), or create the scheduled task in [docs/DESK.md](docs/DESK.md) (desk mode).
 4. Optionally, set up Facebook and X ([docs/SOCIAL.md](docs/SOCIAL.md)).
@@ -68,7 +68,7 @@ A real run commits new articles and photos to `master` as `ai-news-bot`, builds 
 
 ### As a Claude Code session (desk mode)
 
-See [docs/DESK.md](docs/DESK.md): the session uses `python -m ainews desk brief | bluesky | skip | publish`, and `desk publish` enforces the same rules as the API pipeline.
+See [docs/DESK.md](docs/DESK.md): the session uses `python -m ainews desk brief | bluesky | skip | publish | submit` and opens a pull request; the **Desk gate** workflow checks it again with master's code and publishes it (after your `publicar` label, until you set `DESK_AUTOPUBLISH`).
 
 The `Tests` workflow runs the test suite on every pull request and on pushes to other branches.
 
@@ -117,7 +117,7 @@ The `social` section sets which networks are used and X's limits (`x_daily_limit
 
 Environment overrides: `AINEWS_MODEL`, `AINEWS_RESEARCH_MODEL`, `AINEWS_RESEARCH_EFFORT`, `AINEWS_MAX_ARTICLES`, `AINEWS_BASE_URL`.
 
-Secrets (GitHub Actions): `ANTHROPIC_API_KEY` for API mode; `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REFRESH_TOKEN`, `X_TOKEN_KEY` for social posting.
+Secrets, in the `newsroom` environment that only `master` can use: `ANTHROPIC_API_KEY` for API mode; `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REFRESH_TOKEN`, `X_TOKEN_KEY` for social posting.
 
 The site name is `title` in `config/site.yaml`. The logo shows the letters "IA" in the name in lowercase red ("NoticIAs" is drawn as "Noticias" with "ia" in red), on the site and on share cards.
 
@@ -133,6 +133,7 @@ ainews/                 the newsroom and the site builder (Python package)
   photos.py             find, check the licence of, download and resize a photo
   pipeline.py           runs the steps above for one newsroom run (API mode)
   desk.py               commands for a Claude Code session doing the same work (desk mode)
+  gate.py               the Desk gate: checks a desk pull request as data and publishes it
   social.py             posts new articles to Facebook and X
   llm.py                Claude API wrapper: defaults, streaming, usage and cost logging
   store.py              articles as Markdown with YAML front matter; slugs
@@ -151,6 +152,9 @@ templates/              Jinja2 templates for every page, the RSS feed and the si
 static/                 stylesheet and the section illustrations (static/illustrations/*.svg)
 assets/fonts/           Source Serif 4 (SIL Open Font License), used for the share cards
 tools/illustrations.py  draws the section illustrations
+tools/desk_permissions.py  writes .claude/settings.json from the approved sources
+.claude/settings.json   what Claude Code sessions may do here without asking (desk mode)
+.github/workflows/      newsroom.yml (write, build, deploy, post), desk-gate.yml, tests.yml
 tests/                  pytest suite with a fake Claude client; no network needed
 docs/                   architecture and operations notes
 ```

@@ -45,6 +45,7 @@ pipeline:
   fetch_max_tokens: 6000          # cap on the text kept from each fetched page
   bluesky_lookback_days: 7        # how far back to search Bluesky posts
   desk_articles_per_run: 1        # stories per Claude Code desk session (see docs/DESK.md)
+  desk_daily_limit: 2             # desk articles a day; `desk publish` and the Desk gate enforce it
 
 # Posting new articles to social networks (see docs/SOCIAL.md). A network is skipped
 # until its secrets exist in the repository's GitHub Actions secrets.

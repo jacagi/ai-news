@@ -347,7 +347,7 @@ def deportes_1():
         out.append(f'<rect x="{min(x, x + d * 60)}" y="320" width="60" height="160" {w}/>')
     out.append(circle(760, 300, 46, CREAM))
     out.append(poly([(760 + 18 * math.cos(math.radians(a)), 300 + 18 * math.sin(math.radians(a))) for a in range(-90, 270, 72)], INK))
-    out.append(f'<ellipse cx="770" cy="352" rx="40" ry="10" fill="#00000033"/>')
+    out.append('<ellipse cx="770" cy="352" rx="40" ry="10" fill="#00000033"/>')
     return svg("#4f8c5d", "".join(out))
 
 

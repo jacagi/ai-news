@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 _site/
 .env
+.desk/
+.claude/settings.local.json
