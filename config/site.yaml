@@ -9,6 +9,12 @@ timezone: Europe/Madrid
 # Pages URL (or set the AINEWS_BASE_URL environment variable when hosting elsewhere).
 base_url: "http://localhost:8000"
 
+# Before launch, the site online is only a "Próximamente" page that asks search engines not
+# to index it, and nothing is posted to social networks. Articles are still saved, and
+# `python -m ainews build --full` builds the whole site to look at locally.
+# Set to true to launch (docs/OPERATIONS.md#launch).
+launched: false
+
 # Sections shown in the navigation. The editor model can only use these slugs.
 categories:
   - slug: espana
@@ -59,7 +65,7 @@ social:
 
 # Shown on the legal page, /aviso-legal/ (docs/OPERATIONS.md#corrections). Both are public:
 # use an address made for the site. Without an email, readers have nowhere to send
-# corrections or rectifications, and the build says so.
+# corrections or rectifications, and the build of a launched site says so.
 publisher:
   name: ""                        # person or organisation responsible for the site
   email: ""                       # for corrections, rectification and privacy requests

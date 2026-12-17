@@ -1,5 +1,34 @@
 # Operations
 
+## Launch
+
+Until launch, `launched: false` in `config/site.yaml` keeps the site private in practice:
+
+- every address of the site shows a single "Próximamente" page, which asks search engines not to index it;
+- nothing is posted to Facebook or X;
+- articles are still written and saved in `content/` when you run the newsroom.
+
+To see the whole site before launch, build it on your computer:
+
+```bash
+python -m ainews build --full --base-url http://localhost:8000
+```
+
+```bash
+python -m http.server -d _site 8000
+```
+
+**Why not a password?** GitHub Pages can't ask for one: private Pages sites need GitHub Enterprise Cloud. A password typed into a web page would hide the site only from people who don't read its source. Besides, the repository is public, so anyone can read the articles in `content/` on GitHub. To hide those as well, the repository would have to be private. On a free GitHub plan, Pages then stops working (it needs GitHub Pro), and Actions minutes are no longer free.
+
+**Checklist for launch day:**
+
+1. Set the contact for the legal page: `publisher` in `config/site.yaml` ([Corrections](#corrections)).
+2. Make sure the secrets are in the `newsroom` environment ([Secrets](#secrets)) and the watchdog is installed ([Alerts](#alerts)).
+3. Optional: social accounts, with their profile text and X's automated label ([SOCIAL.md](SOCIAL.md)), and analytics ([Analytics](#analytics)).
+4. Build the whole site locally (above) and read it once.
+5. Set `launched: true` and push to `master`. The next build publishes the site. Only articles from the last 24 hours (Facebook) or 8 hours (X) are posted, so the archive doesn't flood the networks.
+6. Start the engine: a schedule in the `Newsroom` workflow or a desk scheduled task ([DESK.md](DESK.md)). Then set `alerts.max_quiet_hours`.
+
 ## Cost
 
 Measured on preview runs of 2 stories (1 published):

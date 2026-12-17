@@ -13,6 +13,7 @@ Rules common to both:
 - An article is posted only once its page is online.
 - What has been posted is recorded in `data/social.json`, committed by the job, and so is a network's last failure, until a post works again. The watchdog opens an alert issue about it ([OPERATIONS.md](OPERATIONS.md#alerts)).
 - A network whose secrets are missing is skipped, so nothing happens until you set it up.
+- Nothing is posted before launch (`launched: false` in `config/site.yaml`; [OPERATIONS.md](OPERATIONS.md#launch)).
 
 The limits are in `config/site.yaml` under `social:`. To try it without sending anything: `python -m ainews social --dry-run` (with the secrets in the environment).
 

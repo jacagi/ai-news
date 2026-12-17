@@ -158,11 +158,14 @@ class SiteBuilder:
             next_url = f"{base}pagina/{n + 1}/" if n < len(pages) else None
             self.write(path, template, articles=chunk, page=n, prev_url=prev_url, next_url=next_url, **ctx)
 
-    def build(self) -> int:
+    def build(self, full: bool = False) -> int:
+        """Render the site. Before launch (`launched: false`), only the holding page, unless `full`."""
         out = self.s.output_dir
         if out.exists():
             shutil.rmtree(out)
         out.mkdir(parents=True)
+        if not (self.s.launched or full):
+            return self.build_holding()
         shutil.copytree(self.s.root / "static", out / "static")
         if self.s.images_dir.exists():
             shutil.copytree(self.s.images_dir, out / "images")
@@ -190,7 +193,7 @@ class SiteBuilder:
         corrections = sorted(((c, a) for a in articles for c in a.corrections), key=lambda pair: pair[0].date,
                              reverse=True)
         self.write("/aviso-legal/", "legal.html", now=now, active=None, corrections=corrections)
-        if not self.s.publisher.email:
+        if self.s.launched and not self.s.publisher.email:
             log.warning("No publisher email in config/site.yaml: the legal page can't tell readers where to send "
                         "corrections or rectifications (docs/OPERATIONS.md#corrections)")
         self.write("/404.html", "404.html", now=now, active=None)
@@ -202,5 +205,21 @@ class SiteBuilder:
         return len(articles)
 
 
-def build_site(settings: Settings) -> int:
-    return SiteBuilder(settings).build()
+    def build_holding(self) -> int:
+        """The site before launch: one "Próximamente" page, also served for every other address,
+        which asks search engines not to index it. Returns 0 (no articles online)."""
+        out = self.s.output_dir
+        (out / "static").mkdir()
+        shutil.copy(self.s.root / "static" / "style.css", out / "static" / "style.css")
+        now = datetime.now(timezone.utc)
+        self.write("/", "holding.html", now=now)
+        self.write("/404.html", "holding.html", now=now)
+        # Crawlers may fetch the page, so that they see its noindex; there is nothing else to find.
+        (out / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
+        (out / ".nojekyll").write_text("", encoding="utf-8")
+        log.info("Not launched (launched: false in config/site.yaml): built the holding page only")
+        return 0
+
+
+def build_site(settings: Settings, full: bool = False) -> int:
+    return SiteBuilder(settings).build(full=full)

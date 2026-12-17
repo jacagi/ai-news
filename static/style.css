@@ -131,6 +131,10 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ai-notice a { text-decoration: underline; }
 .related { margin-top: 40px; }
 
+.holding { max-width: 640px; margin: 22vh auto 0; padding: 0 20px; text-align: center; }
+.holding .brand { margin: 0; }
+.holding-note { font-family: var(--serif); font-size: 1.3rem; margin-top: 28px; }
+
 .empty { text-align: center; padding: 60px 0; color: var(--muted); }
 .empty h1 { font-family: var(--serif); color: var(--ink); }
 

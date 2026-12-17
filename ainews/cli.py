@@ -23,6 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--preview", action="store_true", help="research and write, print the articles, save nothing")
     p_build = sub.add_parser("build", help="render the static site into _site/")
     p_build.add_argument("--base-url", help="public URL of the site (e.g. https://user.github.io/ai-news)")
+    p_build.add_argument("--full", action="store_true",
+                         help="build the whole site even before launch (launched: false), to look at locally")
     p_all = sub.add_parser("all", help="run, then build")
     p_all.add_argument("--base-url")
     p_all.add_argument("--max-articles", type=int)
@@ -114,8 +116,12 @@ def main(argv: list[str] | None = None) -> int:
         print("If the text itself is wrong, edit the body too. Then commit to master: the site updates on push.")
         return 0
     if args.command in ("build", "all"):
-        count = build_site(settings)
-        print(f"Built site with {count} article(s) at {settings.output_dir}")
+        full = getattr(args, "full", False)
+        count = build_site(settings, full=full)
+        if settings.launched or full:
+            print(f"Built site with {count} article(s) at {settings.output_dir}")
+        else:
+            print(f"Not launched: built only the holding page at {settings.output_dir} (--full builds everything)")
     return 0
 
 

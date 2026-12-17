@@ -147,3 +147,38 @@ def test_bad_analytics_code_is_left_out(settings, caplog):
     build_site(settings)
     assert "goatcounter" not in (settings.output_dir / "index.html").read_text()
     assert "analytics stay off" in caplog.text
+
+
+def test_before_launch_only_the_holding_page_is_online(settings, caplog):
+    settings.launched = False
+    article = _story(settings)
+    assert build_site(settings) == 0
+    out = settings.output_dir
+    for page in ("index.html", "404.html"):
+        html = (out / page).read_text()
+        assert "Próximamente" in html and '<meta name="robots" content="noindex, nofollow">' in html
+        assert 'href="/ai-news/static/style.css"' in html and "<a " not in html  # nothing to follow
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()) == [
+        ".nojekyll", "404.html", "index.html", "robots.txt", "static/style.css"]
+    assert "Sitemap" not in (out / "robots.txt").read_text()
+    assert "No publisher email" not in caplog.text  # only a launched site needs the contact
+    # The whole site can still be built to look at locally.
+    assert build_site(settings, full=True) == 1
+    assert (out / article.url_path.lstrip("/") / "index.html").exists() and (out / "aviso-legal").exists()
+
+
+def test_launched_setting_must_be_true_or_false(site_root):
+    import re
+
+    from ainews.config import load_settings
+    path = site_root / "config" / "site.yaml"
+    text, found = re.subn(r"\nlaunched: \w+\n", "\n", path.read_text())
+    assert found == 1
+    path.write_text(text)
+    assert load_settings(site_root).launched is True  # no setting: a normal, launched site
+    for value, launched in (("false", False), ("true", True)):
+        path.write_text(text + f"\nlaunched: {value}\n")
+        assert load_settings(site_root).launched is launched
+    path.write_text(text + '\nlaunched: "false"\n')
+    with pytest.raises(ValueError, match="true or false"):
+        load_settings(site_root)

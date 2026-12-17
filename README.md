@@ -1,7 +1,7 @@
 # NoticIAs
 
 An autonomous news site about Spain, written in Spanish by AI from public and official sources.
-Live at **https://jacagi.github.io/ai-news/**.
+Address: **https://jacagi.github.io/ai-news/**. Until launch it shows only a "Próximamente" page ([docs/OPERATIONS.md](docs/OPERATIONS.md#launch)).
 
 Each run of the newsroom:
 
@@ -78,7 +78,7 @@ The `Tests` workflow runs the test suite on every pull request and on pushes to 
 python -m ainews run --dry-run                    # only show which stories the editor would pick
 python -m ainews run --preview --max-articles 1   # research and write, print, save nothing
 python -m ainews run --max-articles 2             # write and save articles
-python -m ainews build --base-url http://localhost:8000
+python -m ainews build --base-url http://localhost:8000   # before launch: add --full for the whole site
 python -m http.server -d _site 8000
 python -m ainews all --base-url https://example.org   # run, then build
 python -m ainews desk brief                       # desk mode: see docs/DESK.md
@@ -93,7 +93,7 @@ python -m ainews correct https://…/2026/12/17/titular/ "Nota"      # add a cor
 
 | File | What it holds |
 |---|---|
-| `config/site.yaml` | Site name, tagline, base URL, sections, and the `pipeline` settings below. |
+| `config/site.yaml` | Site name, tagline, base URL, whether the site is `launched`, sections, and the `pipeline` settings below. |
 | `config/feeds.yaml` | RSS feeds used for headlines only. A feed's `category` is just a hint for the editor. |
 | `config/research.yaml` | The approved sources: web domains for search and page reading, and Bluesky accounts. A Bluesky account whose handle is an approved domain (such as `policia.es`) is approved too. |
 
