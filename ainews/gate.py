@@ -10,7 +10,8 @@ from git as data and checked with the same rules as `desk publish`, plus:
 
 Used headlines are recorded at once (that publishes nothing). Articles are published when
 the repository variable DESK_AUTOPUBLISH is "true" or the pull request has the label
-`publicar`; otherwise the gate leaves a comment and waits for the label.
+`publicar`; otherwise the gate leaves a comment and waits for the label. Articles a person
+approved with the label get `reviewed: true`, so the site says a person reviewed them.
 
     python -m ainews gate --head refs/remotes/pr/head --pr 12 [--publish]
 """
@@ -37,7 +38,7 @@ from .config import Settings
 from .desk import check_sources, text_problems
 from .github import GitHubAPI
 from .state import State
-from .store import Article, load_all, make_slug, parse_article
+from .store import Article, load_all, make_slug, parse_article, split_front_matter
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +53,10 @@ MAX_NEW_HEADLINES = 300
 PHOTO_HOSTS = ("lamoncloa.gob.es", "upload.wikimedia.org")
 PHOTO_PAGE_HOSTS = ("lamoncloa.gob.es", "commons.wikimedia.org")
 REPEAT_SIMILARITY = 0.7
+# Front matter that only the gate, or a later edit on master, may write.
+GATE_KEYS = {"reviewed": "the gate records that a person approved it",
+             "corrections": "corrections are added to published articles"}
+REVIEWED_LINE = b"reviewed: true\n"
 
 
 @dataclass
@@ -140,9 +145,13 @@ def review(settings: Settings, repo: Repo, base: str, head: str, now: datetime |
                 problems.append(f"{change.path}: too large")
                 continue
             try:
-                result.articles[change.path] = parse_article(repo.read(head, change.path).decode("utf-8"))
+                raw = repo.read(head, change.path).decode("utf-8")
+                result.articles[change.path] = parse_article(raw)
             except Exception as exc:  # anything malformed in the file
                 problems.append(f"{change.path}: can't be read as an article ({exc.__class__.__name__}: {exc})")
+                continue
+            for key in sorted(GATE_KEYS.keys() & split_front_matter(raw)[0].keys()):
+                problems.append(f"{change.path}: a new article can't set `{key}`: {GATE_KEYS[key]}")
 
     for path, article in result.articles.items():
         problems += [f"{path}: {p}" for p in _article_problems(settings, path, article, result.images, now,
@@ -311,8 +320,10 @@ def _limit_problems(settings: Settings, result: Review, now: datetime) -> list[s
     return [f"publishing would exceed the daily limit of {limit} articles"] if new and published + new > limit else []
 
 
-def apply(settings: Settings, repo: Repo, head: str, result: Review, articles: bool) -> list[str]:
-    """Write the checked changes into the working tree (master). Returns the paths written."""
+def apply(settings: Settings, repo: Repo, head: str, result: Review, articles: bool,
+          reviewed: bool = False) -> list[str]:
+    """Write the checked changes into the working tree (master). Returns the paths written.
+    `reviewed`: a person approved the articles, which then say so."""
     written = []
     if result.new_headlines:
         state = State(settings.state_path)
@@ -322,11 +333,23 @@ def apply(settings: Settings, repo: Repo, head: str, result: Review, articles: b
         written.append(STATE_PATH)
     if articles:
         for path in [*result.images, *result.articles]:
+            data = repo.read(head, path)
+            if reviewed and path in result.articles:
+                data = mark_reviewed(data)
             target = settings.root / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(repo.read(head, path))
+            target.write_bytes(data)
             written.append(path)
     return written
+
+
+def mark_reviewed(data: bytes) -> bytes:
+    """The article file with `reviewed: true` added to its front matter (which the review made sure
+    doesn't have that key already)."""
+    opening = b"---\n"
+    if not data.startswith(opening):
+        raise ValueError("an article file starts with its front matter")
+    return opening + REVIEWED_LINE + data[len(opening):]
 
 
 class GitHub(GitHubAPI):
@@ -371,8 +394,10 @@ def _commit_and_push(settings: Settings, paths: list[str], message: str) -> None
 
 
 def run_gate(settings: Settings, head: str, pr: int, head_ref: str, publish: bool, github: GitHub,
-             now: datetime | None = None, client: httpx.Client | None = None, check_links: bool = True) -> int:
-    """Check pull request `pr` at commit `head` and act on it. Returns the exit code (1 when rejected)."""
+             now: datetime | None = None, client: httpx.Client | None = None, check_links: bool = True,
+             reviewed: bool = False) -> int:
+    """Check pull request `pr` at commit `head` and act on it. Returns the exit code (1 when rejected).
+    `reviewed`: publishing because a person added the label, not automatically."""
     if not github.is_open(pr):
         log.info("Pull request %s is closed: nothing to do", pr)
         return 0
@@ -392,7 +417,7 @@ def run_gate(settings: Settings, head: str, pr: int, head_ref: str, publish: boo
             log.error("Rejected:\n%s", "\n".join(result.problems))
             return 1
         publishing = publish and bool(result.articles)
-        written = apply(settings, repo, head, result, articles=publishing)
+        written = apply(settings, repo, head, result, articles=publishing, reviewed=reviewed)
         titles = [a.title for a in result.articles.values()]
         message = ("Publicar noticias (desk): " + "; ".join(titles))[:200] if publishing \
             else "Registrar titulares usados (desk)"
@@ -406,7 +431,8 @@ def run_gate(settings: Settings, head: str, pr: int, head_ref: str, publish: boo
 
     if publishing:
         links = "\n".join(f"- {a.title}: {settings.base_url}{a.url_path}" for a in result.articles.values())
-        github.comment(pr, f"**Desk gate: publicada.**\n\n{links}")
+        how = "aprobada por una persona" if reviewed else "publicación automática"
+        github.comment(pr, f"**Desk gate: publicada** ({how}).\n\n{links}")
         github.close(pr)
         github.delete_branch(head_ref)
         github.publish_site()
@@ -430,11 +456,15 @@ def from_event(event: dict, head: str, publish: bool) -> tuple[str, bool]:
     pull = event.get("pull_request") or {}
     head = (pull.get("head") or {}).get("sha") or head  # the event's commit, not whatever is newest now
     labels = {label.get("name") for label in pull.get("labels") or []}
-    just_added = event.get("action") == "labeled" and (event.get("label") or {}).get("name") == APPROVE_LABEL
-    if publish and APPROVE_LABEL in labels and not just_added:
+    if publish and APPROVE_LABEL in labels and not approved_now(event):
         log.info("The %s label was added before the latest commits: review again", APPROVE_LABEL)
         publish = False
     return head, publish
+
+
+def approved_now(event: dict) -> bool:
+    """The run was started by a person adding the `publicar` label."""
+    return event.get("action") == "labeled" and (event.get("label") or {}).get("name") == APPROVE_LABEL
 
 
 def main(settings: Settings, head: str, pr: int, publish: bool) -> int:
@@ -442,7 +472,10 @@ def main(settings: Settings, head: str, pr: int, publish: bool) -> int:
     if not head_ref.startswith("claude/"):
         raise SystemExit(f"not a desk branch: {head_ref!r}")
     event_path = os.environ.get("GITHUB_EVENT_PATH")
+    reviewed = False
     if event_path:
-        head, publish = from_event(json.loads(Path(event_path).read_text()), head, publish)
+        event = json.loads(Path(event_path).read_text())
+        head, publish = from_event(event, head, publish)
+        reviewed = publish and approved_now(event)
     github = GitHub.from_env()
-    return run_gate(settings, head, pr, head_ref, publish, github)
+    return run_gate(settings, head, pr, head_ref, publish, github, reviewed=reviewed)

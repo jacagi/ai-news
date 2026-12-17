@@ -237,6 +237,9 @@ class Poster:
     def run(self, now: datetime | None = None) -> dict[str, int]:
         cfg = self.settings.social
         now = now or datetime.now(timezone.utc)
+        if not self.settings.launched and not self.dry_run:
+            log.info("Not launched (launched: false in config/site.yaml): posting nothing")
+            return {"facebook": 0, "x": 0}
         state = SocialState(self.settings.social_state_path)
         articles = load_all(self.settings.content_dir)
         counts = {"facebook": 0, "x": 0}

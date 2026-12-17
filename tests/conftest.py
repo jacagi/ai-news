@@ -97,7 +97,9 @@ def site_root(tmp_path):
 @pytest.fixture
 def settings(site_root, monkeypatch):
     monkeypatch.setenv("AINEWS_BASE_URL", "https://example.github.io/ai-news")
-    return load_settings(site_root)
+    s = load_settings(site_root)
+    s.launched = True  # whatever the repository's config says, tests see a launched site unless they say so
+    return s
 
 
 def make_item(n: int, source: str = "El País", title: str | None = None) -> Item:

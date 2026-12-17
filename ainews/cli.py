@@ -1,4 +1,4 @@
-"""Command line entry point: python -m ainews {run,build,all,desk,social,gate,watchdog}."""
+"""Command line entry point: python -m ainews {run,build,all,desk,social,gate,watchdog,correct}."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--preview", action="store_true", help="research and write, print the articles, save nothing")
     p_build = sub.add_parser("build", help="render the static site into _site/")
     p_build.add_argument("--base-url", help="public URL of the site (e.g. https://user.github.io/ai-news)")
+    p_build.add_argument("--full", action="store_true",
+                         help="build the whole site even before launch (launched: false), to look at locally")
     p_all = sub.add_parser("all", help="run, then build")
     p_all.add_argument("--base-url")
     p_all.add_argument("--max-articles", type=int)
@@ -52,6 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     p_social.add_argument("--dry-run", action="store_true", help="print the posts, send nothing")
     p_watch = sub.add_parser("watchdog", help="GitHub Actions: list what needs a person (docs/OPERATIONS.md#alerts)")
     p_watch.add_argument("--issue", action="store_true", help="open, update or close the alert issue")
+    p_fix = sub.add_parser("correct", help="add a correction or a rectification to a published article "
+                                           "(docs/OPERATIONS.md#corrections)")
+    p_fix.add_argument("article", help="the article's address (…/2026/12/17/titular/) or its .md file")
+    p_fix.add_argument("text", help="the note, in Spanish; for a rectification, the text as it was sent")
+    p_fix.add_argument("--rectification", metavar="WHO", default="",
+                       help="publish a rectification sent by WHO (the right of rectification)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -99,9 +107,21 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(f"- {p.text}" for p in found) or "All well")
         if args.issue:
             print("Alert issue:", watchdog.report(github, found, os.environ.get("GITHUB_REPOSITORY_OWNER", "")))
+    if args.command == "correct":
+        from . import corrections
+        path, article = corrections.add(settings, args.article, args.text, author=args.rectification,
+                                        rectification=bool(args.rectification))
+        kind = "Rectification" if args.rectification else "Correction"
+        print(f"{kind} added to {path} ({article.title}).")
+        print("If the text itself is wrong, edit the body too. Then commit to master: the site updates on push.")
+        return 0
     if args.command in ("build", "all"):
-        count = build_site(settings)
-        print(f"Built site with {count} article(s) at {settings.output_dir}")
+        full = getattr(args, "full", False)
+        count = build_site(settings, full=full)
+        if settings.launched or full:
+            print(f"Built site with {count} article(s) at {settings.output_dir}")
+        else:
+            print(f"Not launched: built only the holding page at {settings.output_dir} (--full builds everything)")
     return 0
 
 

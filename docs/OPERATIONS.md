@@ -1,5 +1,34 @@
 # Operations
 
+## Launch
+
+Until launch, `launched: false` in `config/site.yaml` keeps the site private in practice:
+
+- every address of the site shows a single "Próximamente" page, which asks search engines not to index it;
+- nothing is posted to Facebook or X;
+- articles are still written and saved in `content/` when you run the newsroom.
+
+To see the whole site before launch, build it on your computer:
+
+```bash
+python -m ainews build --full --base-url http://localhost:8000
+```
+
+```bash
+python -m http.server -d _site 8000
+```
+
+**Why not a password?** GitHub Pages can't ask for one: private Pages sites need GitHub Enterprise Cloud. A password typed into a web page would hide the site only from people who don't read its source. Besides, the repository is public, so anyone can read the articles in `content/` on GitHub. To hide those as well, the repository would have to be private. On a free GitHub plan, Pages then stops working (it needs GitHub Pro), and Actions minutes are no longer free.
+
+**Checklist for launch day:**
+
+1. Set the contact for the legal page: `publisher` in `config/site.yaml` ([Corrections](#corrections)).
+2. Make sure the secrets are in the `newsroom` environment ([Secrets](#secrets)) and the watchdog is installed ([Alerts](#alerts)).
+3. Optional: social accounts, with their profile text and X's automated label ([SOCIAL.md](SOCIAL.md)), and analytics ([Analytics](#analytics)).
+4. Build the whole site locally (above) and read it once.
+5. Set `launched: true` and push to `master`. The next build publishes the site. Only articles from the last 24 hours (Facebook) or 8 hours (X) are posted, so the archive doesn't flood the networks.
+6. Start the engine: a schedule in the `Newsroom` workflow or a desk scheduled task ([DESK.md](DESK.md)). Then set `alerts.max_quiet_hours`.
+
 ## Cost
 
 Measured on preview runs of 2 stories (1 published):
@@ -98,6 +127,56 @@ jobs:
 
 Then **Actions → Watchdog → Run workflow** once to try it. Without problems it does nothing. It costs no API calls: the repository is public, so the Actions minutes are free.
 
+## Corrections
+
+The legal page, `/aviso-legal/` (`templates/legal.html`, linked from every page's footer and from each article), tells readers who publishes the site, how to report an error, how to use the right of rectification and what data is collected. Every article says, under its summary, that AI wrote it.
+
+**Set the contact first**, in `config/site.yaml`:
+
+```yaml
+publisher:
+  name: "…"     # person or organisation responsible for the site
+  email: "…"    # where readers write
+```
+
+Both are public: use an address made for the site, not a personal one. Without an email, the page can't say where to write, and each build logs `No publisher email`. Under data protection law, the name you give answers for the emails people send.
+
+**A reader reports an error.** If it is wrong, fix the text in the article's file and add a note:
+
+```bash
+python -m ainews correct https://jacagi.github.io/ai-news/2026/12/17/titular/ "Una versión anterior de esta noticia atribuía la cifra al INE; procede del Ministerio de Trabajo."
+```
+
+The note shows at the top of the article with its date, the article's date line says "Corregida", and the legal page lists it. Commit to `master`; the push rebuilds the site. (On GitHub's website you can also edit the file and add the `corrections:` entry by hand, in the format the command writes.)
+
+**A rectification request.** Under [Ley Orgánica 2/1984](https://www.boe.es/eli/es/lo/1984/03/26/2/con), a person or organisation a story refers to may send a written rectification of facts they consider inexact and harmful, within seven calendar days of publication. If it meets the requirements, the site must publish it in full, without comment, with similar prominence, **within three days of receiving it**. Check who sends it, the article and the text, then:
+
+```bash
+python -m ainews correct https://jacagi.github.io/ai-news/2026/12/17/titular/ "Texto remitido, palabra por palabra." --rectification "Nombre o entidad"
+```
+
+The text is published as sent, at the top of the article, after a neutral line naming the sender and the law. Separate paragraphs with a blank line; don't edit the text or add comments to it. If you decline a request (late, not about facts, not from someone the story refers to), tell the sender why: they can take it to court, so ask a lawyer when a request is disputed.
+
+A bill to replace the 1984 law, with longer deadlines, went to Parliament in January 2026 (initiative 121/000083). If it becomes law, update the deadlines in `templates/legal.html`.
+
+**Who reviewed what.** Articles a person approved with the `publicar` label say so ("revisada por una persona"); the gate adds `reviewed: true` to them when it publishes. All other articles say they were published without human review.
+
+## Analytics
+
+Off by default. To count visits without cookies, use [GoatCounter](https://www.goatcounter.com/), an open-source service, free and donation-supported:
+
+1. Sign up at goatcounter.com. The code you choose becomes the address: `noticias` for `noticias.goatcounter.com`.
+2. Set it in `config/site.yaml`:
+
+   ```yaml
+   analytics:
+     goatcounter: "noticias"
+   ```
+
+3. Push. Every page then loads GoatCounter's script, and the privacy section of the legal page describes it.
+
+GoatCounter sets no cookies and keeps only aggregate counts (pages, referring sites, browsers, screen sizes, countries). The site adds no consent banner for it: GoatCounter's view is that none is needed, and the Spanish data protection agency's guide on audience measurement (January 2024) exempts measurement of this kind under conditions, as long as the privacy information describes it. That is a legal judgment; if you'd rather be strict, leave analytics off. Your own visits count too unless you block the script in your browser.
+
 ## Troubleshooting
 
 **Scheduled API runs don't start.** The workflow has no schedule unless you add one. If you do: GitHub runs `schedule` workflows only from the default branch, can delay them under load, and pauses them after 60 days without repository activity. Check **Actions → Newsroom** for runs with the event "schedule".
@@ -124,7 +203,7 @@ Then **Actions → Watchdog → Run workflow** once to try it. Without problems 
 
 **Removing an article.** Delete its file in `content/articles/…` (and its photo in `content/images/…` if no other article uses it), then push to `master`. The site rebuilds without it.
 
-**Correcting an article.** Edit the Markdown file and push. Changing the title doesn't change the URL. To give it a new slug, run `python -m ainews.reslug`, which keeps the old URL as a redirect.
+**Correcting an article.** Edit the Markdown file, add a note with `python -m ainews correct` ([Corrections](#corrections)) and push. Changing the title doesn't change the URL. To give it a new slug, run `python -m ainews.reslug`, which keeps the old URL as a redirect.
 
 **Changing sources.** Edit `config/research.yaml`. Domains also cover their subdomains.
 

@@ -105,6 +105,19 @@ class AlertSettings:
 
 
 @dataclass
+class PublisherSettings:
+    """Who answers for the site, shown on the legal page (/aviso-legal/). Both are public."""
+    name: str = ""   # person or organisation responsible for the site
+    email: str = ""  # where readers send corrections, rectification and privacy requests
+
+
+@dataclass
+class AnalyticsSettings:
+    """Visit counting, off while empty (docs/OPERATIONS.md#analytics)."""
+    goatcounter: str = ""  # GoatCounter site code: "noticias" for noticias.goatcounter.com
+
+
+@dataclass
 class Settings:
     title: str
     tagline: str
@@ -118,6 +131,9 @@ class Settings:
     research: ResearchSources
     social: SocialSettings = field(default_factory=SocialSettings)
     alerts: AlertSettings = field(default_factory=AlertSettings)
+    publisher: PublisherSettings = field(default_factory=PublisherSettings)
+    analytics: AnalyticsSettings = field(default_factory=AnalyticsSettings)
+    launched: bool = True  # false: the site online is only a holding page and nothing is posted
     root: Path = ROOT
     content_dir: Path = field(default=ROOT / "content" / "articles")
     images_dir: Path = field(default=ROOT / "content" / "images")
@@ -150,6 +166,9 @@ def load_settings(root: Path = ROOT) -> Settings:
         pipeline.max_articles_per_run = int(os.environ["AINEWS_MAX_ARTICLES"])
 
     base_url = os.environ.get("AINEWS_BASE_URL") or site["base_url"]
+    launched = site.get("launched", True)
+    if not isinstance(launched, bool):
+        raise ValueError(f"launched in config/site.yaml must be true or false, not {launched!r}")
 
     return Settings(
         title=site["title"],
@@ -167,6 +186,9 @@ def load_settings(root: Path = ROOT) -> Settings:
         ),
         social=SocialSettings(**(site.get("social") or {})),
         alerts=AlertSettings(**(site.get("alerts") or {})),
+        publisher=PublisherSettings(**{k: str(v or "").strip() for k, v in (site.get("publisher") or {}).items()}),
+        analytics=AnalyticsSettings(**{k: str(v or "").strip() for k, v in (site.get("analytics") or {}).items()}),
+        launched=launched,
         root=root,
         content_dir=root / "content" / "articles",
         images_dir=root / "content" / "images",

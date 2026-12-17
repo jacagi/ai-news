@@ -1,7 +1,7 @@
 # NoticIAs
 
 An autonomous news site about Spain, written in Spanish by AI from public and official sources.
-Live at **https://jacagi.github.io/ai-news/**.
+Address: **https://jacagi.github.io/ai-news/**. Until launch it shows only a "Próximamente" page ([docs/OPERATIONS.md](docs/OPERATIONS.md#launch)).
 
 Each run of the newsroom:
 
@@ -14,7 +14,7 @@ Each run of the newsroom:
 
 The newsroom runs in one of two modes: on the **Claude API** from a GitHub Actions workflow (paid per use), or as a scheduled **Claude Code session** that does the research and writing itself within a Claude plan's usage limits ([docs/DESK.md](docs/DESK.md)). Neither runs on its own until you start it: the workflow has no schedule, and desk mode needs a scheduled task.
 
-Newspaper headlines are only a tip. The system never downloads or reads newspaper articles, never sends their text to the model, and articles never cite or name newspapers. Every article says it was written by AI without prior human review.
+Newspaper headlines are only a tip. The system never downloads or reads newspaper articles, never sends their text to the model, and articles never cite or name newspapers. Every article says under its summary that AI wrote it, and whether a person reviewed it. The legal page (`/aviso-legal/`) explains how to report errors and request a rectification ([docs/OPERATIONS.md](docs/OPERATIONS.md#corrections)).
 
 ## Contents
 
@@ -78,12 +78,13 @@ The `Tests` workflow runs the test suite on every pull request and on pushes to 
 python -m ainews run --dry-run                    # only show which stories the editor would pick
 python -m ainews run --preview --max-articles 1   # research and write, print, save nothing
 python -m ainews run --max-articles 2             # write and save articles
-python -m ainews build --base-url http://localhost:8000
+python -m ainews build --base-url http://localhost:8000   # before launch: add --full for the whole site
 python -m http.server -d _site 8000
 python -m ainews all --base-url https://example.org   # run, then build
 python -m ainews desk brief                       # desk mode: see docs/DESK.md
 python -m ainews social --dry-run                 # show what would be posted (docs/SOCIAL.md)
 GH_TOKEN=… GITHUB_REPOSITORY=owner/repo python -m ainews watchdog   # what needs attention (docs/OPERATIONS.md#alerts)
+python -m ainews correct https://…/2026/12/17/titular/ "Nota"      # add a correction (docs/OPERATIONS.md#corrections)
 ```
 
 `-v` turns on debug logging. Every Claude call logs its tokens, searches, fetches and an estimated cost; each run ends with `Run: N of M stories published, estimated cost $X`.
@@ -92,7 +93,7 @@ GH_TOKEN=… GITHUB_REPOSITORY=owner/repo python -m ainews watchdog   # what nee
 
 | File | What it holds |
 |---|---|
-| `config/site.yaml` | Site name, tagline, base URL, sections, and the `pipeline` settings below. |
+| `config/site.yaml` | Site name, tagline, base URL, whether the site is `launched`, sections, and the `pipeline` settings below. |
 | `config/feeds.yaml` | RSS feeds used for headlines only. A feed's `category` is just a hint for the editor. |
 | `config/research.yaml` | The approved sources: web domains for search and page reading, and Bluesky accounts. A Bluesky account whose handle is an approved domain (such as `policia.es`) is approved too. |
 
@@ -114,7 +115,7 @@ Pipeline settings in `config/site.yaml`:
 | `photos` | `true` | Look for a credited photo for each article. |
 | `desk_articles_per_run` | `1` | Stories per desk session. |
 
-The `social` section sets which networks are used and X's limits (`x_daily_limit: 2`, `x_min_gap_hours: 6`); see [docs/SOCIAL.md](docs/SOCIAL.md).
+The `social` section sets which networks are used and X's limits (`x_daily_limit: 2`, `x_min_gap_hours: 6`); see [docs/SOCIAL.md](docs/SOCIAL.md). `publisher` (name and contact email for the legal page) and `analytics` (an optional GoatCounter code) are explained in [docs/OPERATIONS.md](docs/OPERATIONS.md#corrections); `alerts` in [docs/OPERATIONS.md](docs/OPERATIONS.md#alerts).
 
 Environment overrides: `AINEWS_MODEL`, `AINEWS_RESEARCH_MODEL`, `AINEWS_RESEARCH_EFFORT`, `AINEWS_MAX_ARTICLES`, `AINEWS_BASE_URL`.
 
@@ -138,6 +139,7 @@ ainews/                 the newsroom and the site builder (Python package)
   gate.py               the Desk gate: checks a desk pull request as data and publishes it
   social.py             posts new articles to Facebook and X
   watchdog.py           finds what needs a person and keeps the alert issue
+  corrections.py        adds corrections and rectifications to published articles
   github.py             small GitHub REST client for the gate and the watchdog
   llm.py                Claude API wrapper: defaults, streaming, usage and cost logging
   store.py              articles as Markdown with YAML front matter; slugs
@@ -171,7 +173,7 @@ docs/                   architecture and operations notes
 python -m pytest -q
 ```
 
-The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected, made-up quotations rewritten or dropped, safe rendering), the research budget, cost estimates, photo licensing, cards, slugs, the desk commands' and the Desk gate's checks, social posting (limits, OAuth 2.0 token rotation, the X login flow, recorded failures) and the watchdog.
+The tests use a fake Claude client and fake HTTP transports, so they cost nothing and need no network. They cover the whole run (feeds → editor → research → writer → photo → store → build), the safeguards (unverified and newspaper URLs dropped, drafts naming an outlet rejected, made-up quotations rewritten or dropped, safe rendering), the research budget, cost estimates, photo licensing, cards, slugs, the desk commands' and the Desk gate's checks, social posting (limits, OAuth 2.0 token rotation, the X login flow, recorded failures), the watchdog, the AI labels, corrections and the legal page.
 
 Python 3.12 runs in CI; 3.13 works locally.
 

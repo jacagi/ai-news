@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import shutil
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
 import markdown
@@ -88,7 +89,8 @@ class SiteBuilder:
         self.env.filters["reading_time"] = lambda a: max(1, round(words(a.body) / 200))
         self.env.globals.update(site=settings, url=self.url, abs_url=self.abs_url, category_name=self.category_name,
                                 card_path=self.card_path, illustration=self.illustration,
-                                brand=brand_parts(settings.title))
+                                brand=brand_parts(settings.title), mailto=self.mailto,
+                                goatcounter=self.goatcounter_code())
         # Section illustrations (tools/illustrations.py), shown when an article has no photo.
         folder = settings.root / "static" / "illustrations"
         self.illustrations: dict[str, list[str]] = {}
@@ -115,6 +117,22 @@ class SiteBuilder:
             return None
         return options[int(hashlib.sha1(article.slug.encode()).hexdigest(), 16) % len(options)]
 
+    def mailto(self, subject: str = "", body: str = "") -> str:
+        """A link that opens an email to the site's contact address, or "" when there is none."""
+        email = self.s.publisher.email
+        if not email:
+            return ""
+        query = "&".join(f"{k}={quote(v)}" for k, v in (("subject", subject), ("body", body)) if v)
+        return f"mailto:{email}" + (f"?{query}" if query else "")
+
+    def goatcounter_code(self) -> str:
+        code = self.s.analytics.goatcounter.lower()
+        if code and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", code):
+            log.warning("analytics.goatcounter in config/site.yaml should be the site code, like "
+                        "'noticias' for noticias.goatcounter.com; got %r, so analytics stay off", code)
+            return ""
+        return code
+
     def category_name(self, slug: str) -> str:
         cat = self.s.category(slug)
         return cat.name if cat else slug
@@ -140,11 +158,14 @@ class SiteBuilder:
             next_url = f"{base}pagina/{n + 1}/" if n < len(pages) else None
             self.write(path, template, articles=chunk, page=n, prev_url=prev_url, next_url=next_url, **ctx)
 
-    def build(self) -> int:
+    def build(self, full: bool = False) -> int:
+        """Render the site. Before launch (`launched: false`), only the holding page, unless `full`."""
         out = self.s.output_dir
         if out.exists():
             shutil.rmtree(out)
         out.mkdir(parents=True)
+        if not (self.s.launched or full):
+            return self.build_holding()
         shutil.copytree(self.s.root / "static", out / "static")
         if self.s.images_dir.exists():
             shutil.copytree(self.s.images_dir, out / "images")
@@ -169,6 +190,12 @@ class SiteBuilder:
                 self.write(alias, "redirect.html", target=article.url_path)
 
         self.write("/acerca/", "about.html", now=now, active="acerca")
+        corrections = sorted(((c, a) for a in articles for c in a.corrections), key=lambda pair: pair[0].date,
+                             reverse=True)
+        self.write("/aviso-legal/", "legal.html", now=now, active=None, corrections=corrections)
+        if self.s.launched and not self.s.publisher.email:
+            log.warning("No publisher email in config/site.yaml: the legal page can't tell readers where to send "
+                        "corrections or rectifications (docs/OPERATIONS.md#corrections)")
         self.write("/404.html", "404.html", now=now, active=None)
         self.write("/feed.xml", "feed.xml", articles=articles[:50], now=now)
         self.write("/sitemap.xml", "sitemap.xml", articles=articles, now=now)
@@ -178,5 +205,21 @@ class SiteBuilder:
         return len(articles)
 
 
-def build_site(settings: Settings) -> int:
-    return SiteBuilder(settings).build()
+    def build_holding(self) -> int:
+        """The site before launch: one "Próximamente" page, also served for every other address,
+        which asks search engines not to index it. Returns 0 (no articles online)."""
+        out = self.s.output_dir
+        (out / "static").mkdir()
+        shutil.copy(self.s.root / "static" / "style.css", out / "static" / "style.css")
+        now = datetime.now(timezone.utc)
+        self.write("/", "holding.html", now=now)
+        self.write("/404.html", "holding.html", now=now)
+        # Crawlers may fetch the page, so that they see its noindex; there is nothing else to find.
+        (out / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
+        (out / ".nojekyll").write_text("", encoding="utf-8")
+        log.info("Not launched (launched: false in config/site.yaml): built the holding page only")
+        return 0
+
+
+def build_site(settings: Settings, full: bool = False) -> int:
+    return SiteBuilder(settings).build(full=full)

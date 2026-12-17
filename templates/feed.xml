@@ -14,7 +14,7 @@
     <guid isPermaLink="true">{{ abs_url(a.url_path) }}</guid>
     <pubDate>{{ a.date | rfc822 }}</pubDate>
     <category>{{ category_name(a.category) }}</category>
-    <description>{{ a.dek }}</description>
+    <description>{{ a.dek }} (Redactada por IA)</description>
   </item>
   {% endfor %}
 </channel>

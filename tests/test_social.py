@@ -176,3 +176,13 @@ def test_x_login_exchanges_the_code_with_pkce(monkeypatch):
     token = social.x_login("cid", "cs", port=8799, client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert token == "first-rt"
     assert seen[0]["grant_type"] == "authorization_code" and seen[0]["code"] == "abc" and len(seen[0]["code_verifier"]) > 43
+
+
+def test_nothing_is_posted_before_launch(settings, monkeypatch):
+    set_secrets(monkeypatch)
+    save_article(settings.content_dir, article("Principal", 20))
+    settings.launched = False
+    sent = []
+    client = httpx.Client(transport=httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200)))
+    assert Poster(settings, client=client).run(NOW) == {"facebook": 0, "x": 0}
+    assert not sent and not settings.social_state_path.exists()  # nothing recorded either

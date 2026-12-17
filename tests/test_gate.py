@@ -11,7 +11,7 @@ from PIL import Image
 from ainews import desk, gate
 from ainews.gate import GitHub, Repo, review, run_gate
 from ainews.state import State
-from ainews.store import Article, Source, load_all, save_article
+from ainews.store import Article, Correction, Source, load_all, save_article
 
 from .conftest import BODY, git
 
@@ -116,7 +116,21 @@ def test_valid_pull_request_is_published(settings, repo):
     assert on_origin(repo, path) and on_origin(repo, result.images[0])
     assert State(settings.state_path).is_used(ID1)
     assert github.did("publish") and github.did("close") and github.did("delete") == [("delete", head)]
-    assert "publicada" in github.did("comment")[0][1]
+    assert "publicada** (publicación automática)" in github.did("comment")[0][1]
+    assert load_all(settings.content_dir)[0].reviewed is False  # published automatically: no review
+
+
+def test_label_approval_marks_the_article_reviewed(settings, repo):
+    head = branch(repo, setup=publish_one(settings))
+    path = next(iter(check(settings, head).articles))
+    github = FakeGitHub()
+    assert run_gate(settings, head, 7, head, True, github, check_links=False, reviewed=True) == 0
+    [published] = load_all(settings.content_dir)
+    assert published.reviewed is True and on_origin(repo, path)
+    assert "aprobada por una persona" in github.did("comment")[0][1]
+    # Only the front matter gained a line; the rest is the file that was checked.
+    submitted = subprocess.run(["git", "show", f"{head}:{path}"], cwd=repo, capture_output=True, text=True).stdout
+    assert (settings.root / path).read_text() == submitted.replace("---\n", "---\nreviewed: true\n", 1)
 
 
 def test_review_mode_records_headlines_and_waits(settings, repo):
@@ -178,6 +192,8 @@ def setup_existing(settings, repo):
     ("photo_page_script", "is not on La Moncloa or Wikimedia Commons"),
     ("photo_licence_script", "licence link is not a web address"),
     ("photo_file_outside", "is not a stored photo's name"),
+    ("self_reviewed", "a new article can't set `reviewed`"),
+    ("with_corrections", "a new article can't set `corrections`"),
 ])
 def test_problems_are_caught(settings, repo, change, problem):
     setup_existing(settings, repo)
@@ -242,6 +258,10 @@ def test_problems_are_caught(settings, repo, change, problem):
             info = photo(settings)
             info["thumb"] = "../../config/site.yaml"
             save_article(articles, article(image=info))
+        elif change == "self_reviewed":
+            save_article(articles, article(reviewed=True))
+        elif change == "with_corrections":
+            save_article(articles, article(corrections=[Correction(datetime.now(timezone.utc), "Nota.")]))
     head = branch(repo, setup=setup)
     problems = check(settings, head).problems
     assert any(problem in p for p in problems), problems
@@ -320,6 +340,29 @@ def test_label_approves_only_the_commit_it_was_added_to():
     assert gate.from_event(event("opened"), "refs/x", True) == ("abc123", True)
     assert gate.from_event(event("opened"), "refs/x", False) == ("abc123", False)
     assert gate.from_event({}, "refs/x", False) == ("refs/x", False)
+
+
+def test_only_a_person_adding_the_label_counts_as_review():
+    assert gate.approved_now(event("labeled", ["publicar"], "publicar"))
+    assert not gate.approved_now(event("labeled", ["otra"], "otra"))
+    assert not gate.approved_now(event("opened", ["publicar"]))       # automatic publishing
+    assert not gate.approved_now(event("synchronize", ["publicar"]))
+    assert not gate.approved_now({})
+
+
+def test_main_passes_on_the_review(settings, monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setenv("HEAD_REF", "claude/desk-1")
+    monkeypatch.setattr(gate.GitHub, "from_env", classmethod(lambda cls: None))
+    monkeypatch.setattr(gate, "run_gate", lambda *a, **kw: seen.update(publish=a[4], reviewed=kw["reviewed"]) or 0)
+    for action, label, publish, expected in [("labeled", "publicar", True, (True, True)),
+                                             ("opened", None, True, (True, False)),
+                                             ("labeled", "publicar", False, (False, False))]:
+        path = tmp_path / f"{action}-{publish}.json"
+        path.write_text(json.dumps(event(action, ["publicar"] if label else [], label)))
+        monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+        assert gate.main(settings, "refs/x", 7, publish) == 0
+        assert (seen["publish"], seen["reviewed"]) == expected, (action, publish)
 
 
 def test_main_refuses_other_branches(settings, monkeypatch):
