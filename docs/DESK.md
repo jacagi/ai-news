@@ -100,9 +100,10 @@ What the gate can't do: the session works with the GitHub access you have given 
 ## Turning it on
 
 1. Merge this to `master` and create the `newsroom` environment ([OPERATIONS.md](OPERATIONS.md#secrets)).
-2. Use the `ai-news` cloud environment (this repository, with the Python packages installed by its setup script). Any environment works; without the setup script the session installs the packages itself.
-3. Create the scheduled task: ask Claude in a session of this repository, or use **Scheduled tasks** in claude.ai/code. A new session on each run, in the `ai-news` environment. Hourly is the most often a task can run; every 2–3 hours uses less of the plan until the brief learns to skip quiet hours.
-4. Watch the first runs in review mode, then set `DESK_AUTOPUBLISH`.
+2. Allow the gate's trigger. Since 2 December 2026 GitHub blocks `pull_request_target` in public repositories unless an Actions policy allows it, so until you do, the gate never starts: every pull request shows a failed `Desk gate` run ("Startup failure") and desk pull requests are never checked or published. In **Settings → Actions → Policies**, create a policy that targets only the workflow file `.github/workflows/desk-gate.yml` and allows the event `pull_request_target`, and make it active. Target only that file, so the policy can't restrict the other workflows. The gate already follows GitHub's rules for this trigger: it never runs code from the pull request ([GitHub's guide](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)).
+3. Use the `ai-news` cloud environment (this repository, with the Python packages installed by its setup script). Any environment works; without the setup script the session installs the packages itself.
+4. Create the scheduled task: ask Claude in a session of this repository, or use **Scheduled tasks** in claude.ai/code. A new session on each run, in the `ai-news` environment. Hourly is the most often a task can run; every 2–3 hours uses less of the plan until the brief learns to skip quiet hours.
+5. Watch the first runs in review mode, then set `DESK_AUTOPUBLISH`.
 
 The prompt:
 
