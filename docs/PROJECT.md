@@ -2,7 +2,7 @@
 
 This file lets anyone pick up NoticIAs without the conversations it was built in. It says where the project stands, what is waiting on the owner, what was decided and why, the ideas not done yet, and the history. The other docs explain how each part works: [README](../README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [OPERATIONS.md](OPERATIONS.md), [DESK.md](DESK.md) and [SOCIAL.md](SOCIAL.md). Agents working in the repository also follow [CLAUDE.md](../CLAUDE.md), which requires keeping this file current.
 
-Last updated: 21 December 2026, after pull request #15.
+Last updated: 21 December 2026, with pull request #16.
 
 - [Where things stand](#where-things-stand)
 - [Waiting on the owner](#waiting-on-the-owner)
@@ -38,7 +38,7 @@ These steps need the owner's GitHub or other accounts. A Claude session can't do
 
 | What | Where | Status | How |
 |---|---|---|---|
-| Allow the Desk gate's trigger | GitHub: Settings → Actions → Policies | Not done: the gate still failed to start on 20 December | [DESK.md](DESK.md#turning-it-on), step 2 |
+| Allow the Desk gate's trigger | GitHub: Settings → Actions → Policies | Not done: the gate still failed to start on 21 December (pull request #16) | [DESK.md](DESK.md#turning-it-on), step 2 |
 | Add the watchdog workflow | `.github/workflows/watchdog.yml` | Not added | [OPERATIONS.md](OPERATIONS.md#alerts) |
 | Check the `newsroom` environment: `master` only, `ANTHROPIC_API_KEY` in it, no repository-level copy | GitHub: Settings → Environments, and Secrets and variables | Unknown. Runs use the environment, so it exists; its branch rule and where the key is couldn't be checked from a session | [OPERATIONS.md](OPERATIONS.md#secrets) |
 | Publisher name and contact email | `config/site.yaml`, `publisher` | Blank on purpose until launch. Use an address made for the site, not a personal one | [OPERATIONS.md](OPERATIONS.md#corrections) |
@@ -158,6 +158,7 @@ Every change went through a pull request from a `claude/` branch, merged when th
 | [#13](https://github.com/jacagi/ai-news/pull/13) | 17 Dec 2026 | AI labels, corrections, the legal page, optional analytics; the pre-launch mode. |
 | [#14](https://github.com/jacagi/ai-news/pull/14) | 17 Dec 2026 | The lorem ipsum sample site. |
 | [#15](https://github.com/jacagi/ai-news/pull/15) | 20 Dec 2026 | Docs: allow the Desk gate's trigger, which GitHub now blocks by default. |
+| [#16](https://github.com/jacagi/ai-news/pull/16) | 21 Dec 2026 | These project notes, and `CLAUDE.md` with the instructions for agents, including the rule to keep the docs current. |
 
 ## Picking it up again
 
