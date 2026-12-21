@@ -27,7 +27,9 @@ python -m http.server -d _site 8000
 3. Optional: social accounts, with their profile text and X's automated label ([SOCIAL.md](SOCIAL.md)), and analytics ([Analytics](#analytics)).
 4. Build the whole site locally (above) and read it once.
 5. Set `launched: true` and push to `master`. The next build publishes the site. Only articles from the last 24 hours (Facebook) or 8 hours (X) are posted, so the archive doesn't flood the networks.
-6. Start the engine: a schedule in the `Newsroom` workflow or a desk scheduled task ([DESK.md](DESK.md)). Then set `alerts.max_quiet_hours`.
+6. Start the engine: a schedule in the `Newsroom` workflow, or a desk scheduled task ([DESK.md](DESK.md#turning-it-on); desk mode first needs the Desk gate's trigger allowed). Then set `alerts.max_quiet_hours`.
+
+What else is still open is listed in [PROJECT.md](PROJECT.md#waiting-on-the-owner).
 
 ## Cost
 

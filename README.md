@@ -16,6 +16,8 @@ The newsroom runs in one of two modes: on the **Claude API** from a GitHub Actio
 
 Newspaper headlines are only a tip. The system never downloads or reads newspaper articles, never sends their text to the model, and articles never cite or name newspapers. Every article says under its summary that AI wrote it, and whether a person reviewed it. The legal page (`/aviso-legal/`) explains how to report errors and request a rectification ([docs/OPERATIONS.md](docs/OPERATIONS.md#corrections)).
 
+**Picking the project up?** Start with [docs/PROJECT.md](docs/PROJECT.md): where things stand, what is waiting on the owner, every decision and the reason for it, and the ideas not done yet. Agents working here follow [CLAUDE.md](CLAUDE.md).
+
 ## Contents
 
 - [Quick start](#quick-start)
@@ -147,6 +149,7 @@ ainews/                 the newsroom and the site builder (Python package)
   cards.py              draws the 1200×630 headline card for each article
   state.py              remembers which headlines were used (data/state.json)
   config.py, cli.py     settings loading; command line
+  textutil.py           small text helpers shared by the pipeline and the site builder
   reslug.py             one-off maintenance: regenerate slugs, keep old URLs as redirects
 config/                 site, feeds and approved sources
 content/articles/       published articles (YYYY/MM/DD-slug.md), committed by the bot
@@ -159,13 +162,15 @@ static/                 stylesheet and the section illustrations (static/illustr
 assets/fonts/           Source Serif 4 (SIL Open Font License), used for the share cards
 tools/illustrations.py  draws the section illustrations
 tools/desk_permissions.py  writes .claude/settings.json from the approved sources
+tools/sample_site.py    builds a sample site of lorem ipsum articles in _sample/
 .claude/settings.json   what Claude Code sessions may do here without asking (desk mode)
 .github/workflows/      newsroom.yml (write, build, deploy, post), desk-gate.yml, tests.yml
 tests/                  pytest suite with a fake Claude client; no network needed
-docs/                   architecture and operations notes
+docs/                   project notes, architecture, operations, desk mode, social networks
+CLAUDE.md               instructions for agents (Claude Code) working in this repository
 ```
 
-`_site/` is the build output and is not committed.
+`_site/` (the build output), `_sample/` (the sample site) and `.desk/` (a desk session's working files) are not committed.
 
 ## Development
 
@@ -187,6 +192,8 @@ It writes lorem ipsum articles to `_sample/` (never to `content/`) and builds th
 
 ## More documentation
 
+- [`docs/PROJECT.md`](docs/PROJECT.md): where the project stands, what is waiting on the owner, decisions and their reasons, ideas not done yet, and the history.
+- [`CLAUDE.md`](CLAUDE.md): the rules and working practices for agents in this repository, including keeping these docs current.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how each step works and the safeguards that keep the site to official sources.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md): costs, monitoring, troubleshooting, maintenance and moving off GitHub Pages.
 - [`docs/DESK.md`](docs/DESK.md): desk mode, with the scheduled-task prompt.
